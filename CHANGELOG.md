@@ -25,7 +25,7 @@ What's new in the Sound effects plugin for Music Player, newest first.
 - Other plugins can play your sounds, such as Stream helper with a command or a timer.
 - With Stream helper, !sound, the commands of your sounds and their rewards are in its lists, so the pages Chat commands, Channel
   points and Power-ups (Bits) are hidden here.
-- Needs Music Player 1.21.0.
+- Needs Music Player 1.21.1.
 
 **1.0.2** (2026-12-20)
 - The player finds new versions of this plugin by itself now: Settings › Plugins › Downloaded. Tick “Update by itself” there if you
