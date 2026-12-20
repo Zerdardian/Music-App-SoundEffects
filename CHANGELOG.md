@@ -8,6 +8,7 @@ What's new in the Sound effects plugin for Music Player, newest first.
   and you choose which of those are said in chat. What you had typed before stays.
 - New in the texts: {group}, {points} (what your channel points are called) and {times} (how often this sound played since you
   started the player), also {sound} in the alert.
+- Type { in a text, and a list opens with everything that can be filled in and what it is.
 - The alert has six variations: Card, Unlocked, Speech bubble, Banner, Big letters and News line, or ones you make
   yourself. Choose one for each kind of sound, or a different one each time.
 - A sound can have its own variation, colour, and texts for chat and the alert. Its window has three tabs now, with a

@@ -12,6 +12,8 @@ LONGEST = {CHAT: 300, ALERT: 100}
 MOST = 50                       # texts in a list
 OWN = {CHAT: "says", ALERT: "texts"}
 POINTS = "channel points"
+WORDS = [("user", "the viewer"), ("sound", "the name of the sound"), ("group", "the group it's in"),
+         ("points", "what your channel points are called"), ("times", "how often it played since you started the player")]
 STANDARD = {
     CHAT: {"chosen": ["{user} plays “{sound}”", "{sound}, and it's {user}'s fault.", "“{sound}”! That's number {times}."],
            "rolled": ["{user} got “{sound}”!", "The dice say: {sound}. Thanks {user}!", "{user} wanted something nice. It's {sound}."],

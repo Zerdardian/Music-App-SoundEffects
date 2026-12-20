@@ -15,7 +15,7 @@ from .slider import Slider
 from .textbox import TextBox
 from .texts import ALERT as IN_ALERT
 from .texts import CHAT as IN_CHAT
-from .texts import KINDS, standard
+from .texts import KINDS, WORDS, standard
 
 PAGES = ("Sound", "Channel points", "Chat commands", "Texts", "Alert in OBS")
 SOUND, POINTS, CHAT, TEXTS, ALERT = range(5)
@@ -375,7 +375,7 @@ class SettingsPages:
             ttk.Label(row, text=KIND_NAMES[kind], font=("Segoe UI Semibold", 10)).pack(side="left")
             self._tick(row, "say_" + kind, "Say it in chat").pack(side="left", padx=12, pady=0)
             for column, where in enumerate((IN_CHAT, IN_ALERT)):
-                box = self.lists[where, kind] = TextBox(grid, self.colors, where, self.plugin.settings["texts"][where][kind], 4,
+                box = self.lists[where, kind] = TextBox(self.plugin.api, grid, where, self.plugin.settings["texts"][where][kind], 4,
                                                         self._keep_texts)
                 box.frame.grid(row=2 + 2 * i, column=column, sticky="ew", padx=(0 if not column else 10, 0))
         row = ttk.Frame(page)
@@ -384,9 +384,14 @@ class SettingsPages:
         ttk.Button(row, text="Back to the standard texts", takefocus=0, command=self._standard_texts).pack(side="left", padx=8)
         self.tried = ttk.Label(row, wraplength=330, justify="left")
         self.tried.pack(side="left", padx=6)
-        self._note(page, "{user} is the viewer, {sound} the sound and {group} its group, {points} the name of your channel points, and {times} how "
-                         "often this sound played since you started the player. A sound can have its own texts: right-click its tile › "
-                         "Settings. Those are always said in chat.", top=10)
+        self._head(page, "FILLED IN FOR YOU")
+        self._note(page, "Type { in a text and this list opens, or click one to add it to the text you were typing.")
+        self._box = None                # the one that the user was in last
+        for box in self.lists.values():
+            box.box.bind("<FocusIn>", lambda e: setattr(self, "_box", e.widget), add="+")
+        self.words = self.plugin.api.field_list(page, WORDS, lambda: self._box or self.lists[IN_CHAT, "chosen"].box)
+        self.words.frame.pack(anchor="w", pady=(6, 0))
+        self._note(page, "A sound can have its own texts: right-click its tile › Settings. Those are always said in chat.", top=10)
         self._tries = 0
 
     def _try_text(self):

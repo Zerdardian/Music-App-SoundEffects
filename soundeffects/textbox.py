@@ -3,13 +3,14 @@
 import re
 import tkinter as tk
 
-from .texts import lines
+from .texts import WORDS, lines
 
-WORDS = re.compile(r"\{(?:user|sound|group|points|times)\}")
+FIELD = re.compile(r"\{(?:%s)\}" % "|".join(name for name, _ in WORDS))
 
 
 class TextBox:
-    def __init__(self, parent, colors, where, texts, height, changed=lambda: None):
+    def __init__(self, api, parent, where, texts, height, changed=lambda: None):
+        colors = api.colors()
         self.where, self.changed = where, changed
         self.frame = tk.Frame(parent, bg=colors["PANEL"], highlightthickness=1, highlightbackground=colors["TRACK_BG"],
                               highlightcolor=colors["ACCENT"])
@@ -24,6 +25,7 @@ class TextBox:
         self.box.bind("<Tab>", self._next)
         self.box.bind("<Return>", self._new_line)
         self.box.bind("<MouseWheel>", self._wheel)
+        api.field_menu(self.box, WORDS)
         self.set(texts)
 
     def _typed(self, event=None):
@@ -34,7 +36,7 @@ class TextBox:
     def _color(self):
         self.box.tag_add("line", "1.0", "end")
         self.box.tag_remove("word", "1.0", "end")
-        for match in WORDS.finditer(self.box.get("1.0", "end")):
+        for match in FIELD.finditer(self.box.get("1.0", "end")):
             self.box.tag_add("word", f"1.0+{match.start()}c", f"1.0+{match.end()}c")
 
     def _next(self, event):

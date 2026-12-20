@@ -204,11 +204,11 @@ class SoundEditor:
         self.own_texts = {}
         for where, text, key in ((ALERT, "In the alert, under the name", "texts"), (CHAT, "In Twitch chat", "says")):
             ttk.Label(page, text=text).pack(anchor="w", pady=(2, 3))
-            box = self.own_texts[where] = TextBox(page, self.colors, where, sound.get(key, []), 3)
+            box = self.own_texts[where] = TextBox(self.plugin.api, page, where, sound.get(key, []), 3)
             box.frame.pack(fill="x", pady=(0, 6))
         ttk.Label(page, style="Muted.TLabel", wraplength=480, justify="left",
-                  text="One of them is picked each time. Leave a list empty for the texts from Settings › Sound effects › Texts. You can use "
-                       "{user}, {sound}, {group}, {points} and {times}.").pack(anchor="w")
+                  text="One of them is picked each time. Leave a list empty for the texts from Settings › Sound effects › Texts. "
+                       "Type { to see what can be filled in, such as the viewer's name.").pack(anchor="w")
 
         self._head(side, "ABOUT HOW IT LOOKS", top=0)
         self.view = tk.Label(side, bd=0, bg=self.colors["BG"], fg=self.colors["MUTED"], font=("Segoe UI", 9), justify="left", wraplength=VIEW[0])
