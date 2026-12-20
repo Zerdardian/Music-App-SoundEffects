@@ -10,6 +10,7 @@
     window.py     the tool in the Tools panel: a tile for each sound
     editor.py     the window to change one sound
     settings.py   the pages in Settings: Sound, Channel points, Power-ups, Chat commands, Texts and Alert in OBS
+    shared.py     the sounds for other plugins, such as Stream helper
     slider.py     the volume sliders
 """
 
@@ -18,6 +19,7 @@ from .channel import Channel
 from .line import Line
 from .output import RATE, Output
 from .settings import PAGES, SettingsPages
+from .shared import Player
 from .sounds import Sounds
 from .texts import Texts, carry_over
 from .window import SoundsWindow
@@ -194,6 +196,7 @@ def activate(api):
     api.add_settings(PAGES, _plugin.make_pages)
     api.add_remote(_plugin.remote_read, _plugin.remote_act, _plugin.remote_state)
     api.on("output_changing", _plugin.output.let_go)
+    api.share("player", Player(_plugin))
 
 
 def deactivate(api):

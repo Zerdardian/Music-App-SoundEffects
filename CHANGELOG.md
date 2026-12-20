@@ -22,6 +22,7 @@ What's new in the Sound effects plugin for Music Player, newest first.
 - Change the description of a reward, what viewers read on Twitch: under each reward on the page Channel points, or in the
   sound's own window. If Twitch's AutoMod doesn't accept it, the page says so.
 - The alert shows how many Bits it was, can have its own variation for them, and {bits} works in every text.
+- Other plugins can play your sounds, such as Stream helper with a command or a timer.
 - Needs Music Player 1.21.0.
 
 **1.0.2** (2026-12-20)

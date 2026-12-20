@@ -12,7 +12,7 @@ class Item(NamedTuple):
     """A sound that was asked for."""
     sound: dict
     who: str = ""               # the viewer, "": the user
-    source: str = "you"         # you, points, chat or bits; listen: in the window where it's changed
+    source: str = "you"         # you, points, chat or bits; plugin: another plugin; listen: in the window where it's changed
     rolled: bool = False        # was it picked at random?
     answer: Optional[Callable] = None       # answer(""): it plays; answer(why): it doesn't: full, broken or stopped
     bits: int = 0               # what the viewer paid: there's always a place for it
