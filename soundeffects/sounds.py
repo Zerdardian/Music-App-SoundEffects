@@ -2,8 +2,8 @@
 
 A sound is a dict in the plugin's settings: id, file (its name in the data folder), name, group (a group's
 name, or ""), volume (1 is as it is), often (see OFTEN), start and end (seconds; end 0: the end of the file)
-and length (of the whole file). It can also have a command (for chat), and for the alert in OBS a text and a picture
-(a file in the data folder).
+and length (of the whole file). It can also have a command (for chat), says (its own texts for chat), and for the
+alert in OBS: texts, a picture (a file in the data folder), a color and a variation.
 """
 
 import filecmp

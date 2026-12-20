@@ -105,6 +105,7 @@ class Line:
         except SoundError as exc:
             self._broken(item, exc)
             return False
+        self._plugin.texts.count(item.sound)
         seconds, longest = len(data) / self._plugin.rate, self._plugin.settings["longest"]
         alert, wait = self._plugin.alert.show(item, min(seconds, longest) if longest else seconds)
         if not wait:

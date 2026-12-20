@@ -1,24 +1,28 @@
-"""The window to change one sound: its name, group and volume, how often it's picked, which part plays, what its alert in OBS
-shows, and its own reward and command."""
+"""The window to change one sound, with three tabs: the sound (its name, group and volume, how often it's picked, which part
+plays), its alert in OBS and what's said, and what viewers play it with: its own reward and command."""
 
 import os
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import colorchooser, filedialog, messagebox, ttk
 
 import numpy as np
 from PIL import Image, ImageTk
 
-from .alert import BIGGEST, KINDS, NORMAL, RARE, ROLLED
+from .alert import ANY, BIGGEST, KINDS, SIGNS
 from .channel import LONGEST_NAME, MOST_POINTS, command
 from .output import RATE
 from .settings import COOLDOWNS, RED, waiting
 from .slider import Slider
 from .sounds import OFTEN, SoundError, without_silence
+from .textbox import TextBox
+from .texts import ALERT, CHAT, kind_of
 
 WIDE, HIGH = 500, 70            # of the drawing of the sound
 SHORTEST = 0.05                 # seconds that stay between the edges
 SIZE = (900, 560)               # of the window
-THUMB = 36                      # pixels of its picture
+THUMB = 32                      # pixels of its picture
+TABS = ("Sound", "Alert and texts", "Viewers")
+VIEW = (320, 102)               # of the drawing of its alert
 
 
 class SoundEditor:
@@ -40,10 +44,8 @@ class SoundEditor:
         whole.pack(fill="both", expand=True)
         buttons = ttk.Frame(whole)
         buttons.pack(side="bottom", fill="x")
-        right = ttk.Frame(whole, width=310)
-        right.pack(side="right", fill="y")
-        right.pack_propagate(False)
-        page = ttk.Frame(whole, width=WIDE)
+        self._make_tabs(whole)
+        page = ttk.Frame(self.tabs[0], width=WIDE)
         page.pack(side="left", fill="y")
 
         top = ttk.Frame(page)
@@ -84,9 +86,16 @@ class SoundEditor:
         ttk.Label(page, style="Muted.TLabel", text="Sometimes: 3 times less than often. Rare: about 1 in 50. Never: only if "
                   "you choose it yourself.", wraplength=WIDE, justify="left").pack(anchor="w")
 
-        self._alert(page)
-        self._points(right)
+        self._alert(self.tabs[1])
+        left = ttk.Frame(self.tabs[2], width=340)
+        left.pack(side="left", fill="y")
+        left.pack_propagate(False)
+        right = ttk.Frame(self.tabs[2], width=420)
+        right.pack(side="right", fill="y")
+        right.pack_propagate(False)
+        self._points(left)
         self._more(right)
+        self.show_tab(0)
         ttk.Button(buttons, text="Remove…", command=self._remove).pack(side="left")
         ttk.Button(buttons, text="Save", style="Accent.TButton", command=self._save).pack(side="right")
         ttk.Button(buttons, text="Cancel", command=self.close).pack(side="right", padx=8)
@@ -97,6 +106,7 @@ class SoundEditor:
         win.protocol("WM_DELETE_WINDOW", self.close)
         for box in (self.group, self.often, self.cooldown):
             box.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear())
+        self.group.bind("<<ComboboxSelected>>", lambda e: self._use_color(self._own_color), add="+")
 
         try:
             self._peaks = self._drawing(plugin.sounds.whole(sound))
@@ -132,10 +142,50 @@ class SoundEditor:
     def _head(page, text, top=14):
         ttk.Label(page, text=text, style="Section.TLabel").pack(anchor="w", pady=(top, 6))
 
-    def _alert(self, page):
-        """The picture and the text in OBS."""
-        sound = self.sound
-        self._head(page, "THE ALERT IN OBS")
+    def _make_tabs(self, whole):
+        row = ttk.Frame(whole)
+        row.pack(fill="x", pady=(0, 14))
+        self.heads, self.tabs = [], []
+        for i, name in enumerate(TABS):
+            box = tk.Frame(row, bg=self.colors["BG"], cursor="hand2")
+            box.pack(side="left", padx=(0, 24))
+            text = tk.Label(box, text=name, bg=self.colors["BG"], font=("Segoe UI Semibold", 11))
+            text.pack(pady=(0, 4))
+            line = tk.Frame(box, height=2)
+            line.pack(fill="x")
+            for part in (box, text, line):
+                part.bind("<Button-1>", lambda e, i=i: self.show_tab(i))
+            self.heads.append((text, line))
+            self.tabs.append(ttk.Frame(whole))
+
+    def show_tab(self, index):
+        for i, ((text, line), tab) in enumerate(zip(self.heads, self.tabs)):
+            on = i == index
+            text.configure(fg=self.colors["FG" if on else "MUTED"])
+            line.configure(bg=self.colors["ACCENT" if on else "BG"])
+            tab.pack(fill="both", expand=True) if on else tab.pack_forget()
+        if index == 1:
+            self._draw_alert()
+
+    def _alert(self, tab):
+        """How it looks in OBS, and its own texts."""
+        sound, alert = self.sound, self.plugin.alert
+        page = ttk.Frame(tab, width=480)
+        page.pack(side="left", fill="y")
+        page.pack_propagate(False)
+        side = ttk.Frame(tab, width=VIEW[0])
+        side.pack(side="right", fill="y")
+        side.pack_propagate(False)
+        self._head(page, "HOW IT LOOKS", top=0)
+        known, now = dict(alert.variations), sound.get("variation", "")
+        if now and now != ANY and now not in known:         # (one of the user's, and the OBS overlay plugin is off)
+            known[now] = f"{now} (not there now)"
+        self.looks = ["", ANY, *known]
+        self.look = ttk.Combobox(self._row(page, "Variation"), state="readonly", width=32,
+                                 values=["As in the settings", "A different one each time", *known.values()])
+        self.look.current(self.looks.index(now))
+        self.look.pack(side="right")
+        self.look.bind("<<ComboboxSelected>>", lambda e: (self.look.selection_clear(), self._draw_alert()))
         row = self._row(page, "Picture")
         self._picture = os.path.join(self.plugin.api.data_dir, sound["picture"]) if sound.get("picture") else ""
         self.no_picture = ttk.Button(row, text="None", takefocus=0, command=lambda: self._use_picture(""))
@@ -143,12 +193,115 @@ class SoundEditor:
         ttk.Button(row, text="Choose…", takefocus=0, command=self._choose_picture).pack(side="right", padx=6)
         self.thumb = tk.Label(row, bg=self.colors["BG"], fg=self.colors["MUTED"], text="The sign ♪", font=("Segoe UI", 9))
         self.thumb.pack(side="right", padx=6)
+        row = self._row(page, "Colour")
+        self._own_color = sound.get("color", "")
+        self.no_color = ttk.Button(row, text="Of its group", takefocus=0, command=lambda: self._use_color(""))
+        self.no_color.pack(side="right")
+        ttk.Button(row, text="Choose…", takefocus=0, command=self._choose_color).pack(side="right", padx=6)
+        self.color_box = tk.Frame(row, width=32, height=22)
+        self.color_box.pack(side="right", padx=6)
+        self._head(page, "ITS OWN TEXTS, ONE ON EACH LINE", top=8)
+        self.own_texts = {}
+        for where, text, key in ((ALERT, "In the alert, under the name", "texts"), (CHAT, "In Twitch chat", "says")):
+            ttk.Label(page, text=text).pack(anchor="w", pady=(2, 3))
+            box = self.own_texts[where] = TextBox(page, self.colors, where, sound.get(key, []), 3)
+            box.frame.pack(fill="x", pady=(0, 6))
+        ttk.Label(page, style="Muted.TLabel", wraplength=480, justify="left",
+                  text="One of them is picked each time. Leave a list empty for the texts from Settings › Sound effects › Texts. You can use "
+                       "{user}, {sound}, {group}, {points} and {times}.").pack(anchor="w")
+
+        self._head(side, "ABOUT HOW IT LOOKS", top=0)
+        self.view = tk.Label(side, bd=0, bg=self.colors["BG"], fg=self.colors["MUTED"], font=("Segoe UI", 9), justify="left", wraplength=VIEW[0])
+        self.view.pack(anchor="w")
+        row = ttk.Frame(side)
+        row.pack(fill="x", pady=(8, 0))
+        self.try_button = ttk.Button(row, text="Try it in OBS", style="Accent.TButton", takefocus=0, command=self._try_alert)
+        self.try_button.pack(side="left")
+        ttk.Button(row, text="Another text", takefocus=0, command=self._draw_alert).pack(side="left", padx=8)
+        self.tried = ttk.Label(side, style="Muted.TLabel", wraplength=VIEW[0], justify="left")
+        self.tried.pack(anchor="w", pady=(6, 0))
+        self._head(side, "ITS OWN CSS", top=14)
+        ttk.Label(side, style="Muted.TLabel", wraplength=VIEW[0], justify="left", text="In your CSS this sound is called:").pack(anchor="w")
+        self.css_name = self._entry(side, 20, "")
+        self.css_name.configure(font=("Consolas", 10), readonlybackground=self.colors["PANEL"])
+        self.css_name.pack(fill="x", pady=(4, 6), ipady=4)
+        row = ttk.Frame(side)
+        row.pack(fill="x")
+        self.css_buttons = [ttk.Button(row, text="Copy", takefocus=0, command=self._copy_css),
+                            ttk.Button(row, text="Save, and edit its CSS…", takefocus=0, command=self._edit_css)]
+        for button in self.css_buttons:
+            button.pack(side="left", padx=(0, 8))
+        self.css_group = ttk.Label(side, style="Muted.TLabel", wraplength=VIEW[0], justify="left")
+        self.css_group.pack(anchor="w", pady=(6, 0))
         self._use_picture(self._picture)
-        row = self._row(page, "Text under the name")
-        self.text = self._entry(row, 30, sound.get("text", ""))
-        self.text.pack(side="right", ipady=3)
-        ttk.Label(page, style="Muted.TLabel", wraplength=WIDE, justify="left",
-                  text=f"{{user}} is the viewer. Empty: “{NORMAL}”, “{ROLLED}” or “{RARE}”.").pack(anchor="w")
+        self._use_color(self._own_color)
+        self.name.bind("<FocusOut>", lambda e: self._show_css())
+
+    def _now(self):
+        """The sound as it's in the window, without keeping it."""
+        return {**self.sound, **self._values(), "variation": self.looks[self.look.current()], "color": self._own_color,
+                "picture": self._picture, "texts": self.own_texts[ALERT].get(), "says": self.own_texts[CHAT].get()}
+
+    def _draw_alert(self):
+        """About how it looks in OBS, with one of its texts; and what's said in chat."""
+        if not hasattr(self, "css_group"):      # (still being made)
+            return
+        alert, texts, sound = self.plugin.alert, self.plugin.texts, self._now()
+        obs, kind = alert.obs, kind_of(sound, True) if sound["often"] == "rare" else "chosen"
+        self._image = None
+        if obs is not None:
+            picture = alert.picture(sound)
+            self._image = ImageTk.PhotoImage(obs.picture(VIEW, alert.variation(sound, kind), title=sound["name"],
+                                                         text=texts.alert(sound, kind), user="PixelFox", icon=SIGNS[kind], picture=picture and picture[0],
+                                                         color=alert.color(sound), rare=kind == "rare"), master=self.win)
+        self.view.configure(image=self._image or "", text="" if self._image else "This needs the OBS overlay plugin: turn it on in "
+                                                                                  "Settings › Plugins.")
+        said = texts.chat(sound, "PixelFox", kind)
+        self.tried.configure(text=f"In chat: {said}" if said else "Nothing in chat, if a viewer chooses it.")
+        for button in (self.try_button, *self.css_buttons):
+            button.state(["!disabled" if obs is not None else "disabled"])
+        self._show_css()
+
+    def _try_alert(self):
+        obs, sound = self.plugin.alert.obs, self._now()
+        if obs is not None:
+            self.plugin.alert.example(sound, kind_of(sound, sound["often"] == "rare"))
+            if not obs.watched:
+                self.tried.configure(text="OBS doesn't show the alerts now. Is the source in the scene that's open?")
+
+    def _show_css(self):
+        obs, values = self.plugin.alert.obs, self._values()
+        self.css = f"body.{obs.class_of(values['name'])}" if obs is not None else ""
+        self.css_name.configure(state="normal")
+        self.css_name.delete(0, "end")
+        self.css_name.insert(0, self.css)
+        self.css_name.configure(state="readonly")
+        group = obs.class_of(values["group"], group=True) if obs is not None else ""
+        self.css_group.configure(text=f"And its group: body.{group}" if group else "")
+
+    def _copy_css(self):
+        self.win.clipboard_clear()
+        self.win.clipboard_append(self.css)
+
+    def _edit_css(self):
+        obs = self.plugin.alert.obs
+        if obs is not None and self._save():
+            obs.edit_css(self.sound["name"])
+
+    def _choose_color(self):
+        color = colorchooser.askcolor(self._own_color or self._group_color(), parent=self.win, title="Colour of the alert")[1]
+        if color:
+            self._use_color(color)
+
+    def _group_color(self):
+        group = self.groups[self.group.current()]
+        return next((g["color"] for g in self.plugin.sounds.groups if g["name"] == group), None)
+
+    def _use_color(self, color):
+        self._own_color = color
+        self.color_box.configure(bg=color or self._group_color() or self.colors["ACCENT"])
+        self.no_color.state(["!disabled" if color else "disabled"])
+        self._draw_alert()
 
     def _choose_picture(self):
         path = filedialog.askopenfilename(parent=self.win, title="Picture for the alert", filetypes=[
@@ -178,6 +331,7 @@ class SoundEditor:
         self._picture = path
         self.thumb.configure(image=self._thumb or "", text="" if self._thumb else "The sign ♪")
         self.no_picture.state(["!disabled" if path else "disabled"])
+        self._draw_alert()
 
     def _points(self, page):
         """A reward that plays this one."""
@@ -200,7 +354,7 @@ class SoundEditor:
         self.cooldown.current(self.seconds.index(now["cooldown"]))
         self.cooldown.pack(side="right")
         need, text = channel.status()
-        ttk.Label(page, style="Muted.TLabel", wraplength=305, justify="left",
+        ttk.Label(page, style="Muted.TLabel", wraplength=335, justify="left",
                   text=text if need else "All your rewards are in Settings › Sound effects › Channel points.").pack(anchor="w")
         self._turn_reward()
 
@@ -219,10 +373,10 @@ class SoundEditor:
             self.title.configure(state=state)
 
     def _more(self, page):
-        self._head(page, "ALSO PLAY IT", top=22)
+        self._head(page, "ALSO PLAY IT", top=0)
         self.word = self._entry(self._row(page, "With a command in chat"), 13, self.sound.get("command", ""))
         self.word.pack(side="right", ipady=3)
-        ttk.Label(page, style="Muted.TLabel", wraplength=305, justify="left",
+        ttk.Label(page, style="Muted.TLabel", wraplength=410, justify="left",
                   text="Such as !trombone. Empty: no command. Who can use it and how often is in Settings › Sound effects › Chat "
                        "commands.\n\nOn a Stream Deck: add the key Music Player › Sound Effect, and choose this one.").pack(anchor="w")
 
@@ -328,8 +482,9 @@ class SoundEditor:
                 wrong = f"The picture can't be copied: {exc.strerror or exc}"
         if wrong:
             self.wrong.configure(text=wrong)
-            return
-        sound.update(self._values(), command=word, text=" ".join(self.text.get().split())[:100])
+            return False
+        sound.update(self._values(), command=word, color=self._own_color, variation=self.looks[self.look.current()],
+                     texts=self.own_texts[ALERT].get(), says=self.own_texts[CHAT].get())
         self.plugin.save()
         if own:
             values = {"on": True, "cost": min(int(digits[:9]), MOST_POINTS), "cooldown": self.seconds[self.cooldown.current()]}
@@ -343,6 +498,7 @@ class SoundEditor:
         self.plugin.status_changed()
         if self.plugin.window is not None:
             self.plugin.window.fill()
+        return True
 
     def _remove(self):
         if self.window.remove(self.sound, self.win):

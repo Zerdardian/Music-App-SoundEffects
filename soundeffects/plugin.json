@@ -1,9 +1,9 @@
 {
   "id": "soundeffects",
   "name": "Sound effects",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Your own short sounds on tiles, also for viewers: with channel points or a command, and an alert on your stream.",
   "repository": "https://github.com/Zerdardian/Music-App-SoundEffects",
   "author": "Music Player",
-  "min_app_version": "1.20.0"
+  "min_app_version": "1.21.0"
 }

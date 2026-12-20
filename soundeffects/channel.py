@@ -9,6 +9,8 @@ has to go to Twitch).
 import time
 import uuid
 
+from .texts import kind_of
+
 LOOK = 1000                     # ms between looking if the Twitch plugin is (still) on, and if the rewards are paused
 LONGEST_NAME = 45               # of a reward
 MOST_POINTS = 1_000_000
@@ -198,7 +200,7 @@ class Channel:
             return
         user, random = use["user"], not reward["plays"].startswith("sound:")
         self._play(reward["plays"], user, "points", lambda sound, why: answer(
-            WHY[why] if why else self._said(sound, user) if random else "", not why))
+            WHY[why] if why else self.plugin.texts.chat(sound, user, kind_of(sound, random)), not why))
 
     def _play(self, plays, user, source, then):
         """then(sound, "") once it plays, or then(None, why) if it doesn't."""
@@ -209,11 +211,6 @@ class Channel:
             then(None, "none")
             return
         self.plugin.line.play(sound, user, source, random, lambda why: then(sound, why))
-
-    def _said(self, sound, user):
-        """What's said in chat about a random one."""
-        settings = self.plugin.settings
-        return settings["say_text"].replace("{user}", user).replace("{sound}", sound["name"]) if settings["say"] else ""
 
     # ------------------------------------------------------------ commands in chat
     def commands(self):
@@ -261,8 +258,10 @@ class Channel:
         def done(played, why):
             if why:
                 self._answered.pop(viewer, None)            # (they can try again)
-            elif sound is None and settings["say"]:
-                message["answer"](self._said(played, message["user"]), "message")
+                return
+            text = self.plugin.texts.chat(played, message["user"], kind_of(played, sound is None))
+            if text:
+                message["answer"](text, "message")
         self._play(plays, message["user"], "chat", done)
 
     def close(self):

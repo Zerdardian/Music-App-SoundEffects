@@ -2,6 +2,18 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.1.0** (2026-12-20)
+- Several texts: on the new page Texts, type as many as you like for your chat and for the alert. One of them is picked each
+  time, never the same one twice in a row. There are lists for a sound that viewers choose, a random one and a rare one,
+  and you choose which of those are said in chat. What you had typed before stays.
+- New in the texts: {group}, {points} (what your channel points are called) and {times} (how often this sound played since you
+  started the player), also {sound} in the alert.
+- The alert has six variations: Card, Unlocked, Speech bubble, Banner, Big letters and News line, or ones you make
+  yourself. Choose one for each kind of sound, or a different one each time.
+- A sound can have its own variation, colour, and texts for chat and the alert. Its window has three tabs now, with a
+  drawing of the alert and its name for your own CSS.
+- Needs Music Player 1.21.0.
+
 **1.0.2** (2026-12-20)
 - The player finds new versions of this plugin by itself now: Settings › Plugins › Downloaded. Tick “Update by itself” there if you
   don't want to press a button for them.

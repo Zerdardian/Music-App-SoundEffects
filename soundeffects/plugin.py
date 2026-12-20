@@ -5,9 +5,10 @@
     line.py       what plays and what's waiting, and the music meanwhile
     channel.py    on Twitch: rewards for channel points, and commands in chat
     alert.py      the alert on stream, with the OBS overlay plugin
+    texts.py      what is said in chat and in the alert
     window.py     the tool in the Tools panel: a tile for each sound
     editor.py     the window to change one sound
-    settings.py   the pages in Settings: Sound, Channel points, Chat commands and Alert in OBS
+    settings.py   the pages in Settings: Sound, Channel points, Chat commands, Texts and Alert in OBS
     slider.py     the volume sliders
 """
 
@@ -17,6 +18,7 @@ from .line import Line
 from .output import RATE, Output
 from .settings import PAGES, SettingsPages
 from .sounds import Sounds
+from .texts import Texts, carry_over
 from .window import SoundsWindow
 
 DEFAULTS = {
@@ -34,8 +36,9 @@ DEFAULTS = {
     "points_live": True,    # pause the rewards while not streaming
     "points_break": True,   # and during “Starting soon…” and a break
     "points_blocked": True, # not for viewers that are blocked in the Twitch plugin
-    "say": True,            # tell in chat what a random one was
-    "say_text": "{user} got “{sound}”!",
+    "say_chosen": False,    # say something in chat when one plays that a viewer chose,
+    "say_rolled": True,     # a random one,
+    "say_rare": True,       # or a rare one. "texts" has what's said, see texts.py
     "chat_random": False,   # a command for a random sound
     "chat_word": "!sound",
     "chat_pick": True,      # with a name after it: that sound
@@ -45,6 +48,10 @@ DEFAULTS = {
     "alert_for": "chat",    # points, chat (that, and points) or all (also when the user plays one)
     "alert_size": "large",  # large or small
     "alert_from": "left",   # left, right, top or bottom
+    "look_chosen": "card",  # the variation for a sound they choose, or "any": a different one each time
+    "look_rolled": "card",  # for a random one
+    "look_rare": "card",
+    "look_any": ["card", "unlocked", "bubble", "letters"],      # what "any" picks from
     "alert_least": 3,       # seconds it stays, also with a shorter sound
     "alert_roll": True,     # let names roll by before a random one
     "alert_gold": True,     # rare ones are gold
@@ -61,6 +68,8 @@ class SoundEffects:
         self.window = self.page = self.channel = None
         self._number, self._known = 0, None     # goes up when the list of sounds is different, for the Stream Deck
         self.settings = {**DEFAULTS, "sounds": [], "groups": [], "rewards": [], **api.load_settings({})}
+        carry_over(self.settings)
+        self.texts = Texts(self)
         self.sounds = Sounds(self)
         self.output = Output(api.log)
         self.output.volume = self.settings["volume"]
@@ -157,6 +166,7 @@ class SoundEffects:
     def close(self):
         self.line.close()
         self.channel.close()
+        self.alert.close()
         self.output.close()
 
 

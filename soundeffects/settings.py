@@ -1,19 +1,24 @@
 """The pages in Settings, under Plugins › Sound effects: Sound (the output, the music meanwhile, and the line), Channel
-points, Chat commands and Alert in OBS."""
+points, Chat commands, Texts (for chat and the alert) and Alert in OBS."""
 
 import os
 import tkinter as tk
 import webbrowser
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 import numpy as np
 
+from .alert import ANY
 from .channel import LONGEST_NAME, MOST_POINTS, command
 from .output import RATE, devices
 from .slider import Slider
+from .textbox import TextBox
+from .texts import ALERT as IN_ALERT
+from .texts import CHAT as IN_CHAT
+from .texts import KINDS, standard
 
-PAGES = ("Sound", "Channel points", "Chat commands", "Alert in OBS")
-SOUND, POINTS, CHAT, ALERT = range(4)
+PAGES = ("Sound", "Channel points", "Chat commands", "Texts", "Alert in OBS")
+SOUND, POINTS, CHAT, TEXTS, ALERT = range(5)
 WIDTH = 570                     # of longer texts
 RED = "#ff6b6b"
 SAME = "The same as the music"
@@ -30,6 +35,7 @@ WAITS = {0: "Not at all", 10: "10 seconds", 30: "30 seconds", 60: "1 minute", 12
 SIZES = {"large": "Large", "small": "Small, for a busy game"}
 FROM = {"left": "The left", "right": "The right", "top": "The top", "bottom": "The bottom"}
 LEAST = {2: "2 seconds", 3: "3 seconds", 5: "5 seconds", 8: "8 seconds", 12: "12 seconds"}
+KIND_NAMES = {"chosen": "A sound they choose", "rolled": "A random one", "rare": "A rare one"}
 FOR = {"points": "Only channel points", "chat": "Channel points and chat", "all": "Also when I play one"}
 
 
@@ -64,6 +70,7 @@ class SettingsPages:
         self._sound(host.frames[SOUND])
         self._points(host.frames[POINTS])
         self._chat(host.frames[CHAT])
+        self._texts(host.frames[TEXTS])
         self._alert(host.frames[ALERT])
         self.refresh()
 
@@ -126,9 +133,9 @@ class SettingsPages:
                         highlightcolor=colors["ACCENT"], readonlybackground=colors["PANEL"])
 
     def _keep_texts(self):
-        text = " ".join(self.say.get().split())[:300]
-        if text != self.plugin.settings["say_text"]:
-            self.plugin.change(say_text=text)
+        texts = {where: {kind: self.lists[where, kind].get() for kind in KINDS} for where in (IN_CHAT, IN_ALERT)}
+        if texts != self.plugin.settings["texts"]:
+            self.plugin.change(texts=texts)
         self._keep_word()
 
     # ------------------------------------------------------------ Sound
@@ -223,15 +230,9 @@ class SettingsPages:
         ttk.Button(row, text="Add a reward", takefocus=0, command=self._add_reward).pack(side="left")
         self.points_problem = ttk.Label(row, foreground=RED, wraplength=WIDTH - 130, justify="left")
         self.points_problem.pack(side="left", padx=10)
-        self._head(bottom, "A RANDOM SOUND")
         row = ttk.Frame(bottom)
-        row.pack(fill="x")
-        self._tick(row, "say", "Say in chat what came out:").pack(side="left", pady=0)
-        self.say = self.entry(row, 34)
-        self.say.insert(0, self.plugin.settings["say_text"])
-        self.say.pack(side="right", ipady=3)
-        for event in ("<Return>", "<FocusOut>"):
-            self.say.bind(event, lambda e: self._keep_texts())
+        row.pack(fill="x", pady=(12, 0))
+        ttk.Button(row, text="What's said in chat…", takefocus=0, command=lambda: self.host.show(TEXTS)).pack(side="left")
         self._head(bottom, "POINTS BACK")
         self._note(bottom, "Can't a sound play? Then viewers get their points back by themselves: also when you press Stop before it "
                            "was their turn.")
@@ -357,34 +358,122 @@ class SettingsPages:
         self.own_words.configure(text="Give a sound a command of its own in its settings: right-click its tile." + (
             f"\nNow: {text}" if own else ""))
 
+    # ------------------------------------------------------------ Texts
+    def _texts(self, page):
+        self._note(page, "Type as many as you like, one on each line. Every time a sound plays, one of them is picked: never the same one twice in "
+                         "a row. With an empty list, nothing is said.")
+        grid = ttk.Frame(page)
+        grid.pack(fill="x", pady=(12, 0))
+        for column in (0, 1):
+            grid.columnconfigure(column, weight=1, uniform="texts")
+        for column, text in ((0, "IN TWITCH CHAT"), (1, "IN THE ALERT, UNDER THE NAME")):
+            ttk.Label(grid, text=text, style="Section.TLabel").grid(row=0, column=column, sticky="w", padx=(0 if not column else 10, 0))
+        self.lists = {}
+        for i, kind in enumerate(KINDS):
+            row = ttk.Frame(grid)
+            row.grid(row=1 + 2 * i, column=0, columnspan=2, sticky="ew", pady=(8, 4))
+            ttk.Label(row, text=KIND_NAMES[kind], font=("Segoe UI Semibold", 10)).pack(side="left")
+            self._tick(row, "say_" + kind, "Say it in chat").pack(side="left", padx=12, pady=0)
+            for column, where in enumerate((IN_CHAT, IN_ALERT)):
+                box = self.lists[where, kind] = TextBox(grid, self.colors, where, self.plugin.settings["texts"][where][kind], 4,
+                                                        self._keep_texts)
+                box.frame.grid(row=2 + 2 * i, column=column, sticky="ew", padx=(0 if not column else 10, 0))
+        row = ttk.Frame(page)
+        row.pack(fill="x", pady=(12, 0))
+        ttk.Button(row, text="Try one", style="Accent.TButton", takefocus=0, command=self._try_text).pack(side="left")
+        ttk.Button(row, text="Back to the standard texts", takefocus=0, command=self._standard_texts).pack(side="left", padx=8)
+        self.tried = ttk.Label(row, wraplength=330, justify="left")
+        self.tried.pack(side="left", padx=6)
+        self._note(page, "{user} is the viewer, {sound} the sound and {group} its group, {points} the name of your channel points, and {times} how "
+                         "often this sound played since you started the player. A sound can have its own texts: right-click its tile › "
+                         "Settings. Those are always said in chat.", top=10)
+        self._tries = 0
+
+    def _try_text(self):
+        self._keep_texts()
+        plugin, kind = self.plugin, KINDS[(self._tries + 1) % 3]        # (a random one first)
+        self._tries += 1
+        sound = plugin.sounds.pick() or {"id": "", "name": "Applause", "group": "Crowd", "often": "often"}
+        texts = plugin.settings["texts"]
+        chat, alert = (plugin.texts.fill(plugin.texts.pick((where, kind), texts[where][kind]), sound, "PixelFox") or "nothing"
+                       for where in (IN_CHAT, IN_ALERT))
+        self.tried.configure(text=f"{KIND_NAMES[kind]}. Chat: {chat if plugin.settings['say_' + kind] else 'nothing (not ticked)'}\nAlert: {alert}")
+
+    def _standard_texts(self):
+        texts = standard()
+        if texts != self.plugin.settings["texts"] and not messagebox.askyesno(
+                "Texts", "Replace all texts on this page with the standard ones? The own texts of a sound stay.", parent=self.win):
+            return
+        for (where, kind), box in self.lists.items():
+            box.set(texts[where][kind])
+        self._keep_texts()
+
     # ------------------------------------------------------------ Alert in OBS
     def _alert(self, page):
-        self._note(page, "When a viewer plays a sound, your stream shows its name and who it was. It slides in when the sound starts, and "
-                         "goes away when it ends.")
+        self._note(page, "When a viewer plays a sound, your stream shows its name and who it was, until the sound ends.")
         self._head(page, "IN OBS")
         self.alert_steps = ttk.Label(page, wraplength=WIDTH, justify="left")
         self.alert_steps.pack(anchor="w")
         row = self.alert_row = ttk.Frame(page)
         row.pack(fill="x", pady=(10, 0))
-        ttk.Button(row, text="Preview", takefocus=0, command=self._preview).pack(side="right")
+        ttk.Button(row, text="Show one now", takefocus=0, command=self.plugin.alert.example).pack(side="right")
+        ttk.Button(row, text="Preview", takefocus=0, command=self._preview).pack(side="right", padx=(0, 8))
         self.copy_button = ttk.Button(row, text="Copy", style="Accent.TButton", takefocus=0, command=self._copy)
         self.copy_button.pack(side="right", padx=8)
         self.alert_link = self.entry(row, 20)
         self.alert_link.pack(side="left", fill="x", expand=True, ipady=4)
-        row = self.alert_test = ttk.Frame(page)
-        row.pack(fill="x", pady=(8, 0))
-        ttk.Button(row, text="Show one now", takefocus=0, command=self.plugin.alert.example).pack(side="left")
-        ttk.Label(row, text="Without a sound, to find a good place for it in OBS.", style="Muted.TLabel").pack(side="left", padx=10)
 
-        self._head(page, "LOOK")
+        self._head(page, "HOW IT LOOKS")
+        self.looks = {}
+        for kind in KINDS:
+            box = self.looks[kind] = ttk.Combobox(self._row(page, KIND_NAMES[kind]), state="readonly", width=32)
+            box.pack(side="right")
+            box.bind("<<ComboboxSelected>>", lambda e, k=kind: self._look_chosen(k))
+        self.any_ticks = ttk.Frame(page)
+        self.any_ticks.pack(fill="x")
+        self._any = {}
+        self._known = None
         for setting, label, choices in (("alert_size", "Size", SIZES), ("alert_from", "Comes in from", FROM),
                                         ("alert_least", "Stays at least", LEAST), ("alert_for", "Show it for", FOR)):
             self._choice(page, setting, label, choices)
         self._tick(page, "alert_roll", "Let names roll by first for a random one (not with a small alert)")
         self._tick(page, "alert_gold", "Make rare ones gold")
         self._tick(page, "alert_who", "Show the name of the viewer")
-        self._note(page, "A sound can have its own picture and text: right-click its tile › Settings. The alert has the style and the colours "
-                         "of your song overlay, and its own CSS: Settings › OBS overlay › Styling › The alerts.", top=10)
+        self._note(page, "A sound can have its own variation, picture, colour and texts: right-click its tile › Settings. The alert has the style and "
+                         "colours of your song overlay. Its CSS is on OBS overlay › Styling › The alerts: you can make your own "
+                         "variations there.", top=8)
+
+    def _fill_looks(self):
+        """The variations can be different ones: the user makes them in the OBS overlay plugin."""
+        settings, known = self.plugin.settings, self.plugin.alert.variations
+        self.look_ids = [ANY, *known]
+        for kind, box in self.looks.items():
+            now = settings["look_" + kind]
+            box.configure(values=["A different one each time", *known.values()])
+            box.current(self.look_ids.index(now if now in self.look_ids else "card"))
+        if known != self._known:
+            self._known = dict(known)
+            for child in self.any_ticks.winfo_children():
+                child.destroy()
+            ttk.Label(self.any_ticks, text="Each time one of:", style="Muted.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 4))
+            for i, (vid, name) in enumerate(known.items()):
+                var = self._any[vid] = tk.BooleanVar(self.win, vid in settings["look_any"])
+                ttk.Checkbutton(self.any_ticks, text=name if len(name) < 18 else name[:16] + "…", variable=var, takefocus=0,
+                                command=self._any_changed).grid(row=i // 4, column=i % 4 + 1, sticky="w", padx=(10, 0), pady=(0, 4))
+        used = ANY in [settings["look_" + kind] for kind in KINDS] or any(s.get("variation") == ANY for s in self.plugin.sounds.all)
+        for child in self.any_ticks.winfo_children():
+            if isinstance(child, ttk.Checkbutton):
+                child.state(["!disabled" if used else "disabled"])
+
+    def _look_chosen(self, kind):
+        box = self.looks[kind]
+        self.plugin.change(**{"look_" + kind: self.look_ids[box.current()]})
+        box.selection_clear()
+        self._fill_looks()
+
+    def _any_changed(self):
+        gone = [vid for vid in self.plugin.settings["look_any"] if vid not in self._known]      # (the OBS overlay plugin can be off)
+        self.plugin.change(look_any=[vid for vid in self._known if self._any[vid].get()] + gone)
 
     def _copy(self):
         obs = self.plugin.alert.obs
@@ -396,7 +485,7 @@ class SettingsPages:
 
     def _preview(self):
         if self.plugin.alert.obs is not None:
-            webbrowser.open(self.plugin.alert.obs.page + "?preview")
+            webbrowser.open(self.plugin.alert.preview())
 
     def _show_link(self):
         obs = self.plugin.alert.obs
@@ -405,17 +494,16 @@ class SettingsPages:
             text = "This needs the OBS overlay plugin: turn it on in Settings › Plugins."
         else:
             text = "Under Sources, click + and choose Browser. Paste this link as the URL, and set Width to %d and Height to %d. For " \
-                   "a bigger one, use double those numbers. Put it in every scene where you want to see the alerts." % obs.size
+                   "a bigger one, use double those numbers. Put it in every scene where you want to see the alerts. “Show one now” helps to find a good place." % obs.size
         self.alert_steps.configure(text=text)
         if self.alert_link.get() != link:
             self.alert_link.configure(state="normal")
             self.alert_link.delete(0, "end")
             self.alert_link.insert(0, link)
             self.alert_link.configure(state="readonly")
-        for row in (self.alert_row, self.alert_test):
-            for child in row.winfo_children():
-                if isinstance(child, ttk.Button):
-                    child.state(["!disabled" if obs is not None else "disabled"])
+        for child in self.alert_row.winfo_children():
+            if isinstance(child, ttk.Button):
+                child.state(["!disabled" if obs is not None else "disabled"])
 
     # ------------------------------------------------------------ keeping up
     def refresh(self):
@@ -436,6 +524,7 @@ class SettingsPages:
         self._fill_rewards()
         self._show_words()
         self._show_link()
+        self._fill_looks()
 
 
 class RewardRow:
