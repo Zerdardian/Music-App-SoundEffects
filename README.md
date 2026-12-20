@@ -20,9 +20,10 @@ It needs Music Player 1.20.0 or newer.
 For channel points and chat commands, also turn on the plugin **Twitch**; for the alert, turn on **OBS overlay**. Both come with the
 player. The keys need version 1.6 of the player's Stream Deck plugin.
 
-A newer version goes the same way. Your sounds and settings stay.
+The player tells you when there's a newer version, on that same page. Your sounds and settings stay.
 
 ## Make the zip file
 
-`python make_zip.py` makes `dist/soundeffects-<version>.zip`, with only the plugin in it. Raise the version in
-`soundeffects/plugin.json` first, and write in [CHANGELOG.md](CHANGELOG.md) what's new.
+`python make_zip.py` makes `dist/soundeffects-<version>.zip`, with only the plugin in it. The player of
+everybody who has this plugin looks at the version in `soundeffects/plugin.json` on the main branch: raise it when a new version is
+ready, and write in [CHANGELOG.md](CHANGELOG.md) what's new.

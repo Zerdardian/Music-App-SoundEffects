@@ -2,6 +2,10 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.0.2** (2026-12-20)
+- The player finds new versions of this plugin by itself now: Settings › Plugins › Downloaded. Tick “Update by itself” there if you
+  don't want to press a button for them.
+
 **1.0.1** (2026-12-20)
 - The first version to download. It has a place of its own, and doesn't come with the player.
 
