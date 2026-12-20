@@ -1,19 +1,17 @@
 """The sounds on the user's Twitch channel: rewards for channel points, and commands in chat. The Twitch plugin does the
 talking (see its extras.py); here is what they play, and when they're paused.
 
-A reward is a dict in the settings: id, on, title, cost, cooldown (seconds), most (times per stream, 0: no limit), plays
-("all", "group:" and its name, or "sound:" and its id), prompt (what viewers read with it; "": ours) and changed (it still
-has to go to Twitch).
+A reward is a dict in the settings, see shelf.py; with prompt (what viewers read with it; "": ours). The Power-ups for Bits are
+in bits.py.
 """
 
 import time
-import uuid
 
+from .bits import Bits
+from .shelf import Shelf
 from .texts import kind_of
 
 LOOK = 1000                     # ms between looking if the Twitch plugin is (still) on, and if the rewards are paused
-LONGEST_NAME = 45               # of a reward
-MOST_POINTS = 1_000_000
 ROLES = {"subs_vips": {"subscriber", "vip"}, "mods": set()}     # who can use commands; mods and the user always can
 WHY = {"full": "Too many sounds are waiting right now.", "broken": "That sound can't be played right now.",
        "stopped": "The sounds were stopped.", "none": "There's no sound to play right now."}
@@ -25,101 +23,32 @@ def command(text):
     return "!" + word.casefold() if word else ""
 
 
-class Channel:
+class Channel(Shelf):
+    SETTING, MORE = "rewards", {"prompt": ""}
+
     def __init__(self, plugin):
-        self.plugin, self.api = plugin, plugin.api
+        super().__init__(plugin)
+        self.bits = Bits(plugin, self)
         self.twitch = None              # the Twitch plugin's Extras
         self._paused = None             # were the rewards paused, the last time we looked?
         self._answered = {}             # viewer -> when they last played a sound with a command
         self._look()
 
     # ------------------------------------------------------------ the rewards
-    @property
-    def list(self):
-        return self.plugin.settings["rewards"]
-
-    def get(self, rid):
-        return next((r for r in self.list if r["id"] == rid), None)
-
-    def of(self, sound):
-        """The reward that plays just this sound, or None."""
-        return next((r for r in self.list if r["plays"] == "sound:" + sound["id"]), None)
-
-    def add(self, **values):
-        title = self.free_title(values.pop("title", "") or "Random sound effect")
-        reward = {"id": uuid.uuid4().hex[:8], "on": False, "title": title, "cost": 200, "cooldown": 30, "most": 0,
-                  "plays": "all", "prompt": "", "changed": True, **values}
-        self.list.append(reward)
-        self._save({reward["id"]})
-        return reward
-
-    def change(self, reward, **values):
-        if any(reward.get(k) != v for k, v in values.items()):
-            reward.update(values, changed=True)
-            self._save({reward["id"]})
-
-    def remove(self, *rewards):
-        self.plugin.settings["rewards"] = [r for r in self.list if r not in rewards]
-        self._save()
-
-    def _save(self, changed=()):
-        self.plugin.save()
+    def _sync(self, changed=()):
         if self.twitch is not None:
             self.twitch.sync(self.api.id, changed)
-        self.plugin.rewards_changed()
 
-    def taken(self, title, rid=""):
-        """Is there another reward with this name? (Twitch wants them all to be different.)"""
-        title = title.casefold()
-        return any(r["title"].casefold() == title for r in self.list if r["id"] != rid) or \
-            self.twitch is not None and title in self.twitch.reward_names(self.api.id)
-
-    def free_title(self, title, rid=""):
-        title = " ".join(title.split())[:LONGEST_NAME] or "Sound effect"
-        name, n = title, 2
-        while self.taken(name, rid):
-            name, n = f"{title[:LONGEST_NAME - 4]} {n}", n + 1
-        return name
-
-    def plays(self, plays):
-        """What "all", "group:…" or "sound:…" is, in words."""
-        kind, _, what = plays.partition(":")
-        if kind == "sound":
-            sound = self.plugin.sounds.get(what)
-            return sound["name"] if sound else "A sound that's gone"
-        return f"Random: {what}" if kind == "group" else "Random: all sounds"
+    def _names(self):
+        return self.twitch.reward_names(self.api.id) if self.twitch is not None else set()
 
     def _prompt(self, reward):
         what = f"“{self.plays(reward['plays'])}”" if reward["plays"].startswith("sound:") else "a random sound"
         return f"Plays {what} on stream. If it can't be played, you get your points back."
 
-    def group_renamed(self, old, new):
-        theirs = [r for r in self.list if r["plays"] == "group:" + old]
-        for reward in theirs:
-            reward.update(plays="group:" + new, changed=True)
-        if theirs:
-            self._save({r["id"] for r in theirs})
-
-    def group_gone(self, name):
-        """Its rewards are turned off: they'd play something else than viewers think."""
-        gone = [r for r in self.list if r["plays"] == "group:" + name]
-        for reward in gone:
-            reward.update(plays="all", on=False, changed=True)
-        if gone:
-            self._save({r["id"] for r in gone})
-
-    def sound_gone(self, sound):
-        gone = [r for r in self.list if r["plays"] == "sound:" + sound["id"]]
-        if gone:
-            self.remove(*gone)
-
-    def _color(self, reward):
-        kind, _, what = reward["plays"].partition(":")
-        sounds = self.plugin.sounds
-        if kind == "group":
-            return next((g["color"] for g in sounds.groups if g["name"] == what), "")
-        sound = sounds.get(what) if kind == "sound" else None
-        return (sounds.color(sound) or "") if sound else ""
+    @property
+    def shelves(self):
+        return self, self.bits
 
     # ------------------------------------------------------------ pausing them
     def why_paused(self):
@@ -147,6 +76,7 @@ class Channel:
 
     def look_again(self):
         """Do the rewards have to be paused, or opened again?"""
+        self.bits.look_again()
         paused = bool(self.why_paused())
         if paused != self._paused:
             self._paused = paused
@@ -173,7 +103,7 @@ class Channel:
     def rewards(self):
         closed = bool(self.why_paused())
         return {r["id"]: {"on": r["on"], "title": r["title"], "cost": r["cost"], "prompt": r["prompt"] or self._prompt(r),
-                          "cooldown": r["cooldown"], "most": r["most"], "color": self._color(r), "closed": closed,
+                          "cooldown": r["cooldown"], "most": r["most"], "color": self.color(r), "closed": closed,
                           "changed": r["changed"]} for r in self.list}
 
     def reward_synced(self, rid, values):
@@ -189,6 +119,22 @@ class Channel:
         if values:
             self.plugin.rewards_changed()
 
+    # (the Power-ups)
+    def powerups(self):
+        return self.bits.powerups()
+
+    def powerup_synced(self, key, values):
+        self.bits.synced(key, values)
+
+    def powerup_used(self, key, use):
+        self.bits.used(key, use)
+
+    def powerups_linked(self):
+        return list(self.bits.linked)
+
+    def linked_used(self, twitch_id, use):
+        self.bits.linked_used(twitch_id, use)
+
     def status_changed(self):
         self.look_again()
         self.plugin.status_changed()
@@ -199,10 +145,10 @@ class Channel:
             answer("" if reward is None else "You can't use that here.", False)
             return
         user, random = use["user"], not reward["plays"].startswith("sound:")
-        self._play(reward["plays"], user, "points", lambda sound, why: answer(
+        self.play(reward["plays"], user, "points", lambda sound, why: answer(
             WHY[why] if why else self.plugin.texts.chat(sound, user, kind_of(sound, random)), not why))
 
-    def _play(self, plays, user, source, then):
+    def play(self, plays, user, source, then, bits=0):
         """then(sound, "") once it plays, or then(None, why) if it doesn't."""
         kind, _, what = plays.partition(":")
         sounds, random = self.plugin.sounds, kind != "sound"
@@ -210,7 +156,7 @@ class Channel:
         if sound is None:
             then(None, "none")
             return
-        self.plugin.line.play(sound, user, source, random, lambda why: then(sound, why))
+        self.plugin.line.play(sound, user, source, random, lambda why: then(sound, why), bits)
 
     # ------------------------------------------------------------ commands in chat
     def commands(self):
@@ -262,7 +208,7 @@ class Channel:
             text = self.plugin.texts.chat(played, message["user"], kind_of(played, sound is None))
             if text:
                 message["answer"](text, "message")
-        self._play(plays, message["user"], "chat", done)
+        self.play(plays, message["user"], "chat", done)
 
     def close(self):
         if self.twitch is not None:

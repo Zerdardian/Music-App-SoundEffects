@@ -208,7 +208,8 @@ class Sounds:
         self._plugin.settings["sounds"] = [s for s in self.all if s["id"] != sound["id"]]
         self._delete(sound["file"], sound.get("picture"))
         self._plugin.save()
-        self._plugin.channel.sound_gone(sound)
+        for shelf in self._plugin.channel.shelves:
+            shelf.sound_gone(sound)
 
     def _delete(self, *files):
         for file in filter(None, files):
@@ -255,7 +256,8 @@ class Sounds:
         for sound in self.within(old):
             sound["group"] = new
         self._plugin.save()
-        self._plugin.channel.group_renamed(old, new)
+        for shelf in self._plugin.channel.shelves:
+            shelf.group_renamed(old, new)
         return True
 
     def remove_group(self, name):
@@ -264,4 +266,5 @@ class Sounds:
             sound["group"] = ""
         self._plugin.settings["groups"] = [g for g in self.groups if g["name"] != name]
         self._plugin.save()
-        self._plugin.channel.group_gone(name)
+        for shelf in self._plugin.channel.shelves:
+            shelf.group_gone(name)

@@ -9,7 +9,7 @@ from .sounds import COLORS, EXTENSIONS, SoundError, files_in
 
 TILE, HIGH, GAP = 168, 88, 8        # the least width of a tile, its height, and the space between two
 DRAG = 8                            # pixels before a click becomes dragging
-GOLD, VIOLET = "#e0b040", "#9b7fe0"
+GOLD, VIOLET, BITS = "#e0b040", "#9b7fe0", "#c77dff"
 
 
 def clock(seconds):
@@ -34,7 +34,7 @@ class SoundsWindow:
         top.pack(fill="x")
         ttk.Button(top, text="Add sounds…", style="Accent.TButton", takefocus=0, command=self._choose).pack(side="left")
         ttk.Button(top, text="⚄  Random", takefocus=0, command=self._random).pack(side="left", padx=6)
-        ttk.Button(top, text="■  Stop", takefocus=0, command=plugin.line.stop).pack(side="left")
+        ttk.Button(top, text="■  Stop", takefocus=0, command=self._stop).pack(side="left")
         self.volume = Slider(top, self.api, 1, plugin.settings["volume"], self._volume, plugin.save)
         self.volume.pack(side="right")
         self.volume_label = ttk.Label(top, text="Volume", style="Muted.TLabel")
@@ -216,8 +216,9 @@ class SoundsWindow:
                 c.itemconfigure(name, text=self._short(sound["name"], wide - 26))
             c.create_text(x + 15, y + HIGH - 10, text=clock((sound["end"] or sound["length"]) - sound["start"]), anchor="sw",
                           fill=colors["MUTED"], font=("Segoe UI", 8), tags=tag)
-            right, reward = x + wide - 11, self.plugin.channel.of(sound)
-            for text, color in ((f"◆ {reward['cost']}" if reward and reward["on"] else "", VIOLET),
+            right, reward, power = x + wide - 11, self.plugin.channel.of(sound), self.plugin.channel.bits.of(sound)
+            for text, color in ((f"◆ {power['cost']}" if power and power["on"] else "", BITS),
+                                (f"● {reward['cost']}" if reward and reward["on"] else "", VIOLET),
                                 ("★ rare" if sound["often"] == "rare" else "", GOLD),
                                 (sound.get("command", ""), colors["MUTED"])):
                 if text:
@@ -284,6 +285,20 @@ class SoundsWindow:
         self.status.configure(text=text if len(text) < 70 else text[:69] + "…")
         self._mark()
         self.moved()
+
+    def _stop(self):
+        line = self.plugin.line
+        if line.paid:
+            many = "A sound" if line.paid == 1 else f"{line.paid} sounds"
+            answer = messagebox.askyesnocancel(
+                "Stop the sounds", f"{many} that viewers paid for with Bits would be stopped too, and Twitch can't give Bits back.\n\nStop "
+                "everything? No: only stop the others.", default="no", icon="warning", parent=self.win)
+            if answer is None:
+                return
+            if not answer:
+                line.stop_unpaid()
+                return
+        line.stop()
 
     def redraw(self):
         """Something on the tiles is different."""

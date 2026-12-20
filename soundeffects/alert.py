@@ -58,8 +58,9 @@ class Alert:
     def color(self, sound):
         return sound.get("color") or self.plugin.sounds.color(sound) or ""
 
-    def variation(self, sound, kind):
-        choice = sound.get("variation") or self.plugin.settings["look_" + kind]
+    def variation(self, sound, kind, bits=0):
+        settings = self.plugin.settings
+        choice = sound.get("variation") or bits and settings["look_bits"] or settings["look_" + kind]
         if choice == ANY:
             known = self.variations
             choice = self.plugin.texts.pick("variation", [v for v in self.plugin.settings["look_any"] if v in known]) or "card"
@@ -67,7 +68,7 @@ class Alert:
 
     def _wanted(self, source):
         choice = self.plugin.settings["alert_for"]
-        return source == "points" or source == "chat" and choice != "points" or source == "you" and choice == "all"
+        return source in ("points", "bits") or source == "chat" and choice != "points" or source == "you" and choice == "all"
 
     def show(self, item, seconds):
         """Show it for a sound that's about to play for this long. Returns (its number or 0, seconds to wait before the
@@ -75,27 +76,28 @@ class Alert:
         obs = self.obs
         if obs is None or not obs.watched or not self._wanted(item.source):
             return 0, 0
-        return self._show(obs, item.sound, item.who, kind_of(item.sound, item.rolled), seconds)
+        return self._show(obs, item.sound, item.who, kind_of(item.sound, item.rolled), seconds, item.bits)
 
-    def example(self, sound=None, kind=None):
+    def example(self, sound=None, kind=None, bits=0):
         """One without a sound, to find its place in OBS."""
         obs, sounds = self.obs, self.plugin.sounds
         if obs is not None:
             if sound is None:
                 sound = sounds.pick() or {"id": "", "name": "Applause", "group": "", "often": "often"}
                 kind = kind or kind_of(sound, True)
-            self._show(obs, sound, "PixelFox", kind or "chosen", 4)
+            self._show(obs, sound, "PixelFox", kind or "chosen", 4, bits)
 
-    def _show(self, obs, sound, who, kind, seconds):
+    def _show(self, obs, sound, who, kind, seconds, bits=0):
         settings, sounds = self.plugin.settings, self.plugin.sounds
-        text = self.plugin.texts.alert(sound, kind, bool(who and settings["alert_who"]))
+        text = self.plugin.texts.alert(sound, kind, bool(who and settings["alert_who"]), bits)
         roll = []
         if kind != "chosen" and settings["alert_roll"] and settings["alert_size"] != "small":
             roll = sounds.mixed([s["name"] for s in sounds.all if s["id"] != sound["id"]])[:12]
         gold = kind == "rare" and settings["alert_gold"]
         number = obs.show(sound["name"], text, who, SIGNS["rolled" if kind == "rare" and not gold else kind], self.picture(sound),
                           self.color(sound), max(seconds, settings["alert_least"]), roll, gold,
-                          variation=self.variation(sound, kind), group=sound["group"])
+                          variation=self.variation(sound, kind, bits), group=sound["group"],
+                          bits=bits, show_bits=settings["alert_bits"])
         return number, obs.roll if roll else 0
 
     def preview(self):

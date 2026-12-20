@@ -6,18 +6,19 @@ your stream can play them too.
 - Sounds in groups, each with its own volume, the part of it that plays, and how often it's picked at random.
 - An output of their own if you like, such as a channel in Wave Link. The music goes softer meanwhile.
 - **Channel points and chat commands** on Twitch: a random sound, or one sound. If it can't be played, viewers get their points back.
+- **Bits**, if your channel has Twitch's Custom Power-ups. Bits can't be given back, so these sounds always get a place in the line.
 - **An alert in OBS** with the name of the sound and who played it. A sound can have its own picture and text.
 - **Keys on a Stream Deck**: one sound, a random one, or stop them all.
 
 ## Install
 
-It needs Music Player 1.20.0 or newer.
+It needs Music Player 1.21.0 or newer.
 
 1. Press **Code › Download ZIP** on this page.
 2. In the player, open **Settings › Plugins › Downloaded**, press **Add a plugin…** and choose that file.
 3. Turn it on. Your sounds are in the Tools panel: drop your files on it.
 
-For channel points and chat commands, also turn on the plugin **Twitch**; for the alert, turn on **OBS overlay**. Both come with the
+For channel points, Bits and chat commands, also turn on the plugin **Twitch**; for the alert, turn on **OBS overlay**. Both come with the
 player. The keys need version 1.6 of the player's Stream Deck plugin.
 
 The player tells you when there's a newer version, on that same page. Your sounds and settings stay.

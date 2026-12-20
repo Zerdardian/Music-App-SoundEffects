@@ -13,6 +13,13 @@ What's new in the Sound effects plugin for Music Player, newest first.
   yourself. Choose one for each kind of sound, or a different one each time.
 - A sound can have its own variation, colour, and texts for chat and the alert. Its window has three tabs now, with a
   drawing of the alert and its name for your own CSS.
+- Bits: on the new page Power-ups (Bits) you make Power-ups for a random sound or one sound, each with its own number of Bits,
+  cooldown and most times per stream. A Power-up you made on Twitch yourself can play a sound too. Your channel needs Twitch's
+  Custom Power-ups, and you log in once more to allow it.
+- Bits can't be given back, so a sound that's paid with Bits always gets a place in the line, at the front if you like, and Stop
+  asks first. The Power-ups are paused when the sounds have no output, during “Starting soon…” and “Break…”, and while you
+  aren't streaming.
+- The alert shows how many Bits it was, can have its own variation for them, and {bits} works in every text.
 - Needs Music Player 1.21.0.
 
 **1.0.2** (2026-12-20)

@@ -9,9 +9,10 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from .alert import ANY, BIGGEST, KINDS, SIGNS
-from .channel import LONGEST_NAME, MOST_POINTS, command
+from .channel import command
 from .output import RATE
 from .settings import COOLDOWNS, RED, waiting
+from .shelf import LONGEST_NAME
 from .slider import Slider
 from .sounds import OFTEN, SoundError, without_silence
 from .textbox import TextBox
@@ -87,14 +88,13 @@ class SoundEditor:
                   "you choose it yourself.", wraplength=WIDE, justify="left").pack(anchor="w")
 
         self._alert(self.tabs[1])
-        left = ttk.Frame(self.tabs[2], width=340)
-        left.pack(side="left", fill="y")
-        left.pack_propagate(False)
-        right = ttk.Frame(self.tabs[2], width=420)
-        right.pack(side="right", fill="y")
-        right.pack_propagate(False)
-        self._points(left)
-        self._more(right)
+        low = ttk.Frame(self.tabs[2])
+        low.pack(side="bottom", fill="x", pady=(0, 14))
+        self._word(low)
+        channel, now = plugin.channel, "All of them are in Settings › Sound effects › "
+        self.own = [OwnOne(self, channel, "left", "CHANNEL POINTS", "Its own reward on my channel", "Points", 300, now + "Channel points."),
+                    OwnOne(self, channel.bits, "right", "BITS", "Its own Power-up on my channel", "Bits", 25, now + "Power-ups.")]
+        self.name.bind("<KeyRelease>", lambda e: [one.follow(self.name.get()) for one in self.own])
         self.show_tab(0)
         ttk.Button(buttons, text="Remove…", command=self._remove).pack(side="left")
         ttk.Button(buttons, text="Save", style="Accent.TButton", command=self._save).pack(side="right")
@@ -104,7 +104,7 @@ class SoundEditor:
         win.bind("<Return>", lambda e: self._save())
         win.bind("<Escape>", lambda e: self.close())
         win.protocol("WM_DELETE_WINDOW", self.close)
-        for box in (self.group, self.often, self.cooldown):
+        for box in (self.group, self.often, *(one.cooldown for one in self.own)):
             box.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear())
         self.group.bind("<<ComboboxSelected>>", lambda e: self._use_color(self._own_color), add="+")
 
@@ -333,52 +333,13 @@ class SoundEditor:
         self.no_picture.state(["!disabled" if path else "disabled"])
         self._draw_alert()
 
-    def _points(self, page):
-        """A reward that plays this one."""
-        channel, sound = self.plugin.channel, self.sound
-        self.reward = channel.of(sound)
-        now = self.reward or {"on": False, "title": sound["name"], "cost": 300, "cooldown": 60}
-        self._head(page, "CHANNEL POINTS", top=0)
-        self.own = tk.BooleanVar(self.win, now["on"])
-        ttk.Checkbutton(page, text="Its own reward on my channel", variable=self.own, takefocus=0,
-                        command=self._turn_reward).pack(anchor="w", pady=(0, 8))
-        self.title = self._entry(self._row(page, "Name"), 22, now["title"])
-        self.cost = self._entry(self._row(page, "Points"), 22, str(now["cost"]))
-        for entry in (self.title, self.cost):
-            entry.pack(side="right", ipady=3)
-        self._named = not self.reward           # does its name follow that of the sound?
-        self.title.bind("<Key>", lambda e: setattr(self, "_named", False))
-        self.name.bind("<KeyRelease>", lambda e: self._follow())
-        self.seconds = sorted({*COOLDOWNS, now["cooldown"]})
-        self.cooldown = ttk.Combobox(self._row(page, "Cooldown"), state="readonly", width=24, values=[waiting(s) for s in self.seconds])
-        self.cooldown.current(self.seconds.index(now["cooldown"]))
-        self.cooldown.pack(side="right")
-        need, text = channel.status()
-        ttk.Label(page, style="Muted.TLabel", wraplength=335, justify="left",
-                  text=text if need else "All your rewards are in Settings › Sound effects › Channel points.").pack(anchor="w")
-        self._turn_reward()
-
-    def _turn_reward(self):
-        on = self.own.get()
-        for entry in (self.title, self.cost):
-            entry.configure(state="normal" if on else "disabled")
-        self.cooldown.configure(state="readonly" if on else "disabled")
-
-    def _follow(self):
-        if self._named:
-            state = self.title["state"]
-            self.title.configure(state="normal")
-            self.title.delete(0, "end")
-            self.title.insert(0, self.name.get()[:LONGEST_NAME])
-            self.title.configure(state=state)
-
-    def _more(self, page):
+    def _word(self, page):
         self._head(page, "ALSO PLAY IT", top=0)
-        self.word = self._entry(self._row(page, "With a command in chat"), 13, self.sound.get("command", ""))
-        self.word.pack(side="right", ipady=3)
-        ttk.Label(page, style="Muted.TLabel", wraplength=410, justify="left",
+        self.word = self._entry(self._row(page, "With a command in chat"), 18, self.sound.get("command", ""))
+        self.word.pack(side="left", ipady=3, padx=12)
+        ttk.Label(page, style="Muted.TLabel", wraplength=820, justify="left",
                   text="Such as !trombone. Empty: no command. Who can use it and how often is in Settings › Sound effects › Chat "
-                       "commands.\n\nOn a Stream Deck: add the key Music Player › Sound Effect, and choose this one.").pack(anchor="w")
+                       "commands. On a Stream Deck: add the key Music Player › Sound Effect, and choose this one.").pack(anchor="w")
 
     def _show_volume(self, value=None):
         self.percent.configure(text=f"{round(self.volume.get() * 100)}%")
@@ -443,7 +404,7 @@ class SoundEditor:
 
     def _listen(self):
         if self._voice is not None and not self._voice.over:
-            self.plugin.line.stop()
+            self._voice.stop()
             return
         self._voice = self.plugin.line.listen({**self.sound, **self._values()})
         if self._voice is not None:
@@ -466,13 +427,7 @@ class SoundEditor:
         channel, sound = self.plugin.channel, self.sound
         word = command(self.word.get())
         wrong = channel.command_problem(word, sound)
-        own, before = self.own.get(), self.reward
-        title = " ".join(self.title.get().split())[:LONGEST_NAME] or sound["name"][:LONGEST_NAME]
-        digits = "".join(c for c in self.cost.get() if c in "0123456789")
-        if not wrong and own and channel.taken(title, before["id"] if before else ""):
-            wrong = f"There's another reward called “{title}”. Choose a different name."
-        if not wrong and own and not digits.strip("0"):
-            wrong = "How many points does its reward cost?"
+        wrong = wrong or next(filter(None, (one.wrong() for one in self.own)), "")
         if not wrong:
             kept = os.path.join(self.plugin.api.data_dir, sound["picture"]) if sound.get("picture") else ""
             try:
@@ -486,14 +441,8 @@ class SoundEditor:
         sound.update(self._values(), command=word, color=self._own_color, variation=self.looks[self.look.current()],
                      texts=self.own_texts[ALERT].get(), says=self.own_texts[CHAT].get())
         self.plugin.save()
-        if own:
-            values = {"on": True, "cost": min(int(digits[:9]), MOST_POINTS), "cooldown": self.seconds[self.cooldown.current()]}
-            if before:
-                channel.change(before, title=title, **values)
-            else:
-                channel.add(title=title, plays="sound:" + sound["id"], **values)
-        elif before and before["on"]:
-            channel.change(before, on=False)
+        for one in self.own:
+            one.keep()
         self.close()
         self.plugin.status_changed()
         if self.plugin.window is not None:
@@ -506,5 +455,71 @@ class SoundEditor:
 
     def close(self):
         if self._voice is not None and not self._voice.over:
-            self.plugin.line.stop()
+            self._voice.stop()
         self.win.destroy()
+
+
+class OwnOne:
+    """The reward or the Power-up that plays just this sound, in its window."""
+
+    def __init__(self, editor, shelf, side, head, tick, price, cost, where):
+        self.editor, self.shelf, self.sound = editor, shelf, editor.sound
+        page = ttk.Frame(editor.tabs[2], width=400)
+        page.pack(side=side, fill="y")
+        page.pack_propagate(False)
+        self.before = shelf.of(self.sound)
+        now = self.before or {"on": False, "title": self.sound["name"], "cost": cost, "cooldown": 60}
+        editor._head(page, head, top=0)
+        self.on = tk.BooleanVar(editor.win, now["on"])
+        ttk.Checkbutton(page, text=tick, variable=self.on, takefocus=0, command=self._turn).pack(anchor="w", pady=(0, 8))
+        self.title = editor._entry(editor._row(page, "Name on Twitch"), 24, now["title"])
+        self.cost = editor._entry(editor._row(page, price), 24, str(now["cost"]))
+        for entry in (self.title, self.cost):
+            entry.pack(side="right", ipady=3)
+        self._named = not self.before           # does its name follow that of the sound?
+        self.title.bind("<Key>", lambda e: setattr(self, "_named", False))
+        self.seconds = sorted({*COOLDOWNS, now["cooldown"]})
+        self.cooldown = ttk.Combobox(editor._row(page, "Cooldown"), state="readonly", width=26, values=[waiting(s) for s in self.seconds])
+        self.cooldown.current(self.seconds.index(now["cooldown"]))
+        self.cooldown.pack(side="right")
+        need, text = shelf.status()
+        ttk.Label(page, style="Muted.TLabel", wraplength=395, justify="left", text=text if need else where).pack(anchor="w")
+        self._turn()
+
+    def _turn(self):
+        on = self.on.get()
+        for entry in (self.title, self.cost):
+            entry.configure(state="normal" if on else "disabled")
+        self.cooldown.configure(state="readonly" if on else "disabled")
+
+    def follow(self, name):
+        if self._named:
+            state = self.title["state"]
+            self.title.configure(state="normal")
+            self.title.delete(0, "end")
+            self.title.insert(0, name[:LONGEST_NAME])
+            self.title.configure(state=state)
+
+    def _title(self):
+        return " ".join(self.title.get().split())[:LONGEST_NAME] or self.sound["name"][:LONGEST_NAME]
+
+    def wrong(self):
+        """What's wrong with it, or ""."""
+        if not self.on.get():
+            return ""
+        power = self.shelf.SETTING == "powerups"
+        if self.shelf.taken(self._title(), self.before["id"] if self.before else ""):
+            return f"There's another {'Power-up' if power else 'reward'} called “{self._title()}”. Choose a different name."
+        if not self.shelf.price(self.cost.get()):
+            return f"How many {'Bits does its Power-up' if power else 'points does its reward'} cost?"
+        return ""
+
+    def keep(self):
+        if self.on.get():
+            values = {"on": True, "title": self._title(), "cost": self.shelf.price(self.cost.get()), "cooldown": self.seconds[self.cooldown.current()]}
+            if self.before:
+                self.shelf.change(self.before, **values)
+            else:
+                self.shelf.add(plays="sound:" + self.sound["id"], **values)
+        elif self.before and self.before["on"]:
+            self.shelf.change(self.before, on=False)

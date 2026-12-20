@@ -13,7 +13,7 @@ MOST = 50                       # texts in a list
 OWN = {CHAT: "says", ALERT: "texts"}
 POINTS = "channel points"
 WORDS = [("user", "the viewer"), ("sound", "the name of the sound"), ("group", "the group it's in"),
-         ("points", "what your channel points are called"), ("times", "how often it played since you started the player")]
+         ("points", "what your channel points are called"), ("times", "how often it played since you started the player"), ("bits", "how many Bits it was: only used if it was paid with Bits")]
 STANDARD = {
     CHAT: {"chosen": ["{user} plays “{sound}”", "{sound}, and it's {user}'s fault.", "“{sound}”! That's number {times}."],
            "rolled": ["{user} got “{sound}”!", "The dice say: {sound}. Thanks {user}!", "{user} wanted something nice. It's {sound}."],
@@ -83,13 +83,15 @@ class Texts:
         own = sound.get(OWN[where])
         return ((where, sound.get("id")), own) if own else ((where, kind), self.plugin.settings["texts"][where][kind])
 
-    def fill(self, text, sound, user=None):
+    def fill(self, text, sound, user=None, bits=0):
         """user None: leave {user} as it is (the alert gives the name its own colour)."""
         channel = self.plugin.channel
         twitch = channel.twitch if channel is not None else None
         name = getattr(twitch, "points_name", lambda: "")() or POINTS
         values = {"sound": sound["name"], "group": sound["group"], "points": name,
                   "times": str(max(1, self.played.get(sound.get("id"), 0)))}
+        if bits:
+            values["bits"] = str(bits)
         if user is not None:
             values["user"] = user
         # (In one go, so a viewer called {sound} stays that.)
@@ -99,15 +101,23 @@ class Texts:
             parts[i] = values[word] + rest if end and word in values else "{" + part
         return "".join(parts)
 
-    def chat(self, sound, user, kind):
+    @staticmethod
+    def _fitting(texts, bits):
+        """Those with {bits} are for what was paid with Bits; if there are, they go first then."""
+        about = [t for t in texts if "{bits}" in t]
+        return about if bits and about else [t for t in texts if t not in about]
+
+    def chat(self, sound, user, kind, bits=0):
         """What's said in chat, or "" for nothing. A sound's own texts are always said."""
         if not sound.get("says") and not self.plugin.settings["say_" + kind]:
             return ""
-        return self.fill(self.pick(*self.of(CHAT, sound, kind)), sound, user)[:450]
+        key, texts = self.of(CHAT, sound, kind)
+        return self.fill(self.pick(key, self._fitting(texts, bits)), sound, user, bits)[:450]
 
-    def alert(self, sound, kind, named=True):
+    def alert(self, sound, kind, named=True, bits=0):
         """The line in the alert, with {user} still in it. named: the viewer's name can be shown."""
         key, texts = self.of(ALERT, sound, kind)
+        texts = self._fitting(texts, bits)
         if not named:
             texts = [t for t in texts if "{user}" not in t]
-        return self.fill(self.pick(key, texts), sound)
+        return self.fill(self.pick(key, texts), sound, bits=bits)

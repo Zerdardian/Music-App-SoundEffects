@@ -1,5 +1,5 @@
 """The pages in Settings, under Plugins › Sound effects: Sound (the output, the music meanwhile, and the line), Channel
-points, Chat commands, Texts (for chat and the alert) and Alert in OBS."""
+points, Power-ups (for Bits), Chat commands, Texts (for chat and the alert) and Alert in OBS."""
 
 import os
 import tkinter as tk
@@ -9,18 +9,20 @@ from tkinter import messagebox, ttk
 import numpy as np
 
 from .alert import ANY
-from .channel import LONGEST_NAME, MOST_POINTS, command
+from .channel import command
 from .output import RATE, devices
+from .shelf import LONGEST_NAME
 from .slider import Slider
 from .textbox import TextBox
 from .texts import ALERT as IN_ALERT
 from .texts import CHAT as IN_CHAT
 from .texts import KINDS, WORDS, standard
 
-PAGES = ("Sound", "Channel points", "Chat commands", "Texts", "Alert in OBS")
-SOUND, POINTS, CHAT, TEXTS, ALERT = range(5)
+PAGES = ("Sound", "Channel points", "Power-ups (Bits)", "Chat commands", "Texts", "Alert in OBS")
+SOUND, POINTS, BITS, CHAT, TEXTS, ALERT = range(6)
 WIDTH = 570                     # of longer texts
 RED = "#ff6b6b"
+PURPLE = "#a970ff"              # Bits
 SAME = "The same as the music"
 MUSIC = {"same": "Stays as it is", "70": "Goes a little softer, to 70%", "40": "Goes softer, to 40%",
          "15": "Goes very soft, to 15%", "pause": "Pauses"}
@@ -36,7 +38,7 @@ SIZES = {"large": "Large", "small": "Small, for a busy game"}
 FROM = {"left": "The left", "right": "The right", "top": "The top", "bottom": "The bottom"}
 LEAST = {2: "2 seconds", 3: "3 seconds", 5: "5 seconds", 8: "8 seconds", 12: "12 seconds"}
 KIND_NAMES = {"chosen": "A sound they choose", "rolled": "A random one", "rare": "A rare one"}
-FOR = {"points": "Only channel points", "chat": "Channel points and chat", "all": "Also when I play one"}
+FOR = {"points": "Channel points and Bits", "chat": "Channel points, Bits and chat", "all": "Also when I play one"}
 
 
 def waiting(seconds):
@@ -66,9 +68,9 @@ class SettingsPages:
     def __init__(self, plugin, host):
         self.plugin, self.host, self.win = plugin, host, host.win
         self.colors = plugin.api.colors()
-        self.rows = {}                  # reward id -> its RewardRow
         self._sound(host.frames[SOUND])
         self._points(host.frames[POINTS])
+        self._bits(host.frames[BITS])
         self._chat(host.frames[CHAT])
         self._texts(host.frames[TEXTS])
         self._alert(host.frames[ALERT])
@@ -78,8 +80,8 @@ class SettingsPages:
         self.refresh()
 
     def closed(self):
-        for row in self.rows.values():
-            row.keep()
+        self.rewards.keep()
+        self.powerups.keep()
         self._keep_texts()
         self.plugin.page = None
 
@@ -187,7 +189,7 @@ class SettingsPages:
 
     def _output_chosen(self, event):
         self.output.selection_clear()
-        self.plugin.line.stop()
+        self.plugin.line.stop_unpaid()
         self.plugin.change(output=self.names[self.output.current()])
         self._show_where()
 
@@ -197,7 +199,8 @@ class SettingsPages:
 
     def _test(self):
         api, settings = self.plugin.api, self.plugin.settings
-        self.plugin.output.play(tone(), 1, 0, settings["output"] or api.output, api.output)
+        voice = self.plugin.output.play(tone(), 1, 0, settings["output"] or api.output, api.output)
+        api.after(600, lambda: voice.started and self.plugin.line.heard())
         self._show_where()
 
     def _volume(self, value):
@@ -227,9 +230,9 @@ class SettingsPages:
         bottom.pack(side="bottom", fill="x")
         row = ttk.Frame(bottom)
         row.pack(fill="x", pady=(8, 0))
-        ttk.Button(row, text="Add a reward", takefocus=0, command=self._add_reward).pack(side="left")
-        self.points_problem = ttk.Label(row, foreground=RED, wraplength=WIDTH - 130, justify="left")
-        self.points_problem.pack(side="left", padx=10)
+        ttk.Button(row, text="Add a reward", takefocus=0, command=lambda: self.rewards.add()).pack(side="left")
+        problem = ttk.Label(row, foreground=RED, wraplength=WIDTH - 130, justify="left")
+        problem.pack(side="left", padx=10)
         row = ttk.Frame(bottom)
         row.pack(fill="x", pady=(12, 0))
         ttk.Button(row, text="What's said in chat…", takefocus=0, command=lambda: self.host.show(TEXTS)).pack(side="left")
@@ -241,38 +244,8 @@ class SettingsPages:
         self._tick(bottom, "points_break", "Pause them during “Starting soon…” and “Break…”")
         self._tick(bottom, "points_blocked", "Not for viewers I've blocked in the Twitch plugin")
 
-        self.list_heads = ttk.Frame(page)
-        self.list_heads.pack(fill="x")
-        middle = ttk.Frame(page)
-        middle.pack(fill="both", expand=True)
-        self.bar = ttk.Scrollbar(middle, orient="vertical")
-        self.canvas = tk.Canvas(middle, bg=self.colors["BG"], highlightthickness=0, borderwidth=0, width=10, height=10,
-                                yscrollincrement=1, yscrollcommand=self.bar.set)
-        self.bar.configure(command=self.canvas.yview)
-        self.canvas.pack(side="left", fill="both", expand=True)
-        self.inside = ttk.Frame(self.canvas)
-        self._inside = self.canvas.create_window(0, 0, anchor="nw", window=self.inside)
-        for widget in (self.inside, self.canvas):
-            widget.bind("<Configure>", lambda e: self._fit())
-        self.canvas.bind("<MouseWheel>", self.wheel)
-        self.no_rewards = ttk.Label(self.inside, style="Muted.TLabel", wraplength=WIDTH, justify="left",
-                                    text="No rewards yet. Add one for a random sound, or give a sound a reward of its own in its "
-                                         "settings (right-click its tile).")
-
-    def _fit(self):
-        high, room = self.inside.winfo_reqheight(), self.canvas.winfo_height()
-        self.canvas.itemconfigure(self._inside, width=self.canvas.winfo_width())
-        self.canvas.configure(scrollregion=(0, 0, 1, max(high, room)))
-        if (high > room > 1) != bool(self.bar.winfo_manager()):
-            if self.bar.winfo_manager():
-                self.bar.pack_forget()
-            else:
-                self.bar.pack(side="right", fill="y", before=self.canvas)
-
-    def wheel(self, event):
-        if self.inside.winfo_reqheight() > self.canvas.winfo_height():
-            self.canvas.yview_scroll(int(-event.delta / 120 * 40), "units")
-        return "break"
+        self.rewards = ShelfList(self, page, self.plugin.channel, problem, "No rewards yet. Add one for a random sound, or give a sound "
+                                 "a reward of its own in its settings (right-click its tile).")
 
     def _open_twitch(self):
         if self.plugin.channel.twitch is None:
@@ -280,31 +253,67 @@ class SettingsPages:
         need, _text = self.plugin.channel.status()
         self.plugin.channel.twitch.open_settings(points=need != "connect")
 
-    def _add_reward(self):
-        self.plugin.channel.add()
-        self.win.after(50, lambda: self.canvas.winfo_exists() and self.canvas.yview_moveto(1))
+    # ------------------------------------------------------------ Power-ups
+    def _bits(self, page):
+        self._note(page, "Viewers play a sound with Bits. These are Twitch's Custom Power-ups: they're next to your channel points on Twitch.")
+        row = ttk.Frame(page)
+        row.pack(fill="x", pady=(10, 12))
+        self.bits_status = ttk.Label(row, wraplength=WIDTH - 150, justify="left")
+        self.bits_status.pack(side="left")
+        self.bits_button = ttk.Button(row, text="Log in again", takefocus=0, command=self._bits_login)
 
-    def _fill_rewards(self):
-        channel = self.plugin.channel
-        rewards = {r["id"]: r for r in channel.list}
-        if list(rewards) != list(self.rows):
-            for rid in [rid for rid in self.rows if rid not in rewards]:
-                self.rows.pop(rid).frame.destroy()
-            for rid, reward in rewards.items():
-                if rid not in self.rows:
-                    self.rows[rid] = RewardRow(self, reward)
-            if rewards:
-                self.no_rewards.pack_forget()
-            if rewards and not self.list_heads.winfo_children():
-                RewardRow.heads(self.list_heads)
-        if not rewards:
-            self.no_rewards.pack(anchor="w", pady=8)
-            for child in self.list_heads.winfo_children():
-                child.destroy()
-        for row in self.rows.values():
-            row.refresh()
-        problem = next(filter(None, (channel.problem(r) and f"“{r['title']}”: {channel.problem(r)}" for r in channel.list)), "")
-        self.points_problem.configure(text=problem)
+        bottom = ttk.Frame(page)
+        bottom.pack(side="bottom", fill="x")
+        row = ttk.Frame(bottom)
+        row.pack(fill="x", pady=(8, 0))
+        ttk.Button(row, text="Add a Power-up", takefocus=0, command=lambda: self.powerups.add()).pack(side="left")
+        problem = ttk.Label(row, foreground=RED, wraplength=WIDTH - 140, justify="left")
+        problem.pack(side="left", padx=10)
+        self._head(bottom, "MADE ON TWITCH YOURSELF")
+        self.others_note = self._note(bottom, "")
+        self.others = ttk.Frame(bottom)
+        self.others.pack(fill="x", pady=(6, 0))
+        self._others_now = None
+        self._head(bottom, "BITS ARE REAL MONEY")
+        self._note(bottom, "The player can't give Bits back. So a sound that's paid with Bits always gets a place in the line, also when "
+                           "it's full, and “Stop” asks first.")
+        ttk.Frame(bottom, height=8).pack()
+        self._tick(bottom, "bits_first", "Bits go first in the line")
+        self._tick(bottom, "bits_live", "Pause the Power-ups while I'm not streaming")
+        self._tick(bottom, "bits_break", "Pause them during “Starting soon…” and “Break…”")
+        self._tick(bottom, "bits_broken", "Pause them when the sounds have no output")
+        self.powerups = ShelfList(self, page, self.plugin.channel.bits, problem, "No Power-ups yet. Add one for a random sound, or give a "
+                                  "sound one of its own in its settings (right-click its tile).", 140)
+
+    def _bits_login(self):
+        if self.plugin.channel.bits.twitch is not None:
+            self.plugin.channel.bits.twitch.log_in_bits()
+
+    def _fill_others(self):
+        """The user's own Power-ups: only what they play can be chosen."""
+        bits, sounds = self.plugin.channel.bits, self.plugin.sounds
+        choices = ["", "all"] + ["group:" + g["name"] for g in sounds.groups] + [
+            "sound:" + s["id"] for s in sorted(sounds.all, key=lambda s: s["name"].casefold())]
+        names = ["Plays nothing"] + [bits.plays(p) for p in choices[1:]]
+        now = ([dict(one) for one in bits.others], names, dict(bits.linked))
+        if now == self._others_now:
+            return
+        self._others_now = now
+        self.others_note.configure(text="You change these on Twitch, but they can play a sound too. The player can't pause them." if bits.others else
+                                   "None. If you make one on Twitch, it's here too, and can play a sound.")
+        for child in self.others.winfo_children():
+            child.destroy()
+        for one in bits.others[:8]:
+            row = ttk.Frame(self.others)
+            row.pack(fill="x", pady=(0, 4))
+            title = one["title"] if len(one["title"]) < 34 else one["title"][:32] + "…"
+            ttk.Label(row, text=title + ("" if one["on"] else " (off)"), width=32).pack(side="left")
+            ttk.Label(row, text=f"◆ {one['bits']}", foreground=PURPLE, width=9).pack(side="left")
+            box = ttk.Combobox(row, state="readonly", width=30, values=names)
+            plays = bits.linked.get(one["id"], "")
+            box.current(choices.index(plays) if plays in choices else 0)
+            box.pack(side="left")
+            box.bind("<<ComboboxSelected>>", lambda e, i=one["id"]: (e.widget.selection_clear(), bits.link(i, choices[e.widget.current()])))
 
     # ------------------------------------------------------------ Chat commands
     def _chat(self, page):
@@ -422,6 +431,7 @@ class SettingsPages:
         row = self.alert_row = ttk.Frame(page)
         row.pack(fill="x", pady=(10, 0))
         ttk.Button(row, text="Show one now", takefocus=0, command=self.plugin.alert.example).pack(side="right")
+        ttk.Button(row, text="With Bits", takefocus=0, command=lambda: self.plugin.alert.example(bits=25)).pack(side="right", padx=(0, 8))
         ttk.Button(row, text="Preview", takefocus=0, command=self._preview).pack(side="right", padx=(0, 8))
         self.copy_button = ttk.Button(row, text="Copy", style="Accent.TButton", takefocus=0, command=self._copy)
         self.copy_button.pack(side="right", padx=8)
@@ -434,6 +444,9 @@ class SettingsPages:
             box = self.looks[kind] = ttk.Combobox(self._row(page, KIND_NAMES[kind]), state="readonly", width=32)
             box.pack(side="right")
             box.bind("<<ComboboxSelected>>", lambda e, k=kind: self._look_chosen(k))
+        self.bits_look = ttk.Combobox(self._row(page, "Paid with Bits"), state="readonly", width=32)
+        self.bits_look.pack(side="right")
+        self.bits_look.bind("<<ComboboxSelected>>", lambda e: self._bits_look_chosen())
         self.any_ticks = ttk.Frame(page)
         self.any_ticks.pack(fill="x")
         self._any = {}
@@ -444,6 +457,7 @@ class SettingsPages:
         self._tick(page, "alert_roll", "Let names roll by first for a random one (not with a small alert)")
         self._tick(page, "alert_gold", "Make rare ones gold")
         self._tick(page, "alert_who", "Show the name of the viewer")
+        self._tick(page, "alert_bits", "Show how many Bits it was, if it was paid with Bits")
         self._note(page, "A sound can have its own variation, picture, colour and texts: right-click its tile › Settings. The alert has the style and "
                          "colours of your song overlay. Its CSS is on OBS overlay › Styling › The alerts: you can make your own "
                          "variations there.", top=8)
@@ -456,6 +470,9 @@ class SettingsPages:
             now = settings["look_" + kind]
             box.configure(values=["A different one each time", *known.values()])
             box.current(self.look_ids.index(now if now in self.look_ids else "card"))
+        self.bits_look.configure(values=["The same as the others", "A different one each time", *known.values()])
+        now = settings["look_bits"]
+        self.bits_look.current(0 if now not in self.look_ids else self.look_ids.index(now) + 1)
         if known != self._known:
             self._known = dict(known)
             for child in self.any_ticks.winfo_children():
@@ -465,7 +482,7 @@ class SettingsPages:
                 var = self._any[vid] = tk.BooleanVar(self.win, vid in settings["look_any"])
                 ttk.Checkbutton(self.any_ticks, text=name if len(name) < 18 else name[:16] + "…", variable=var, takefocus=0,
                                 command=self._any_changed).grid(row=i // 4, column=i % 4 + 1, sticky="w", padx=(10, 0), pady=(0, 4))
-        used = ANY in [settings["look_" + kind] for kind in KINDS] or any(s.get("variation") == ANY for s in self.plugin.sounds.all)
+        used = ANY in [settings["look_bits"], *(settings["look_" + kind] for kind in KINDS)] or any(s.get("variation") == ANY for s in self.plugin.sounds.all)
         for child in self.any_ticks.winfo_children():
             if isinstance(child, ttk.Checkbutton):
                 child.state(["!disabled" if used else "disabled"])
@@ -474,6 +491,12 @@ class SettingsPages:
         box = self.looks[kind]
         self.plugin.change(**{"look_" + kind: self.look_ids[box.current()]})
         box.selection_clear()
+        self._fill_looks()
+
+    def _bits_look_chosen(self):
+        at = self.bits_look.current()
+        self.plugin.change(look_bits=self.look_ids[at - 1] if at else "")
+        self.bits_look.selection_clear()
         self._fill_looks()
 
     def _any_changed(self):
@@ -526,29 +549,107 @@ class SettingsPages:
             "Off. Turn one on below." if on else "This needs the Twitch plugin: turn it on in Settings › Plugins."
             if channel.twitch is None else "The Twitch plugin isn't connected to your chat now.",
             foreground=self.colors["ACCENT" if on and channel.commands() else "FG"])
-        self._fill_rewards()
+        self.rewards.refresh()
+        need, text = channel.bits.status()
+        self.bits_status.configure(text=text, foreground=self.colors["ACCENT" if text.startswith("●") else "FG"])
+        if need in ("connect", "own", "permission"):
+            self.bits_button.configure(text="Connect to Twitch" if need == "connect" else "Log in again")
+            self.bits_button.pack(side="left", padx=12)
+        else:
+            self.bits_button.pack_forget()
+        self.powerups.refresh()
+        self._fill_others()
         self._show_words()
         self._show_link()
         self._fill_looks()
 
 
+class ShelfList:
+    """The list of rewards or Power-ups on its page. It gets the height that's left."""
+
+    def __init__(self, page, parent, shelf, problem, empty, height=10):
+        self.page, self.shelf, self.problem = page, shelf, problem
+        self.rows = {}                  # id -> its RewardRow
+        self.heads = ttk.Frame(parent)
+        self.heads.pack(fill="x")
+        middle = ttk.Frame(parent)
+        middle.pack(fill="both", expand=True)
+        self.bar = ttk.Scrollbar(middle, orient="vertical")
+        self.canvas = tk.Canvas(middle, bg=page.colors["BG"], highlightthickness=0, borderwidth=0, width=10, height=height,
+                                yscrollincrement=1, yscrollcommand=self.bar.set)
+        self.bar.configure(command=self.canvas.yview)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.inside = ttk.Frame(self.canvas)
+        self._inside = self.canvas.create_window(0, 0, anchor="nw", window=self.inside)
+        for widget in (self.inside, self.canvas):
+            widget.bind("<Configure>", lambda e: self._fit())
+        self.canvas.bind("<MouseWheel>", self.wheel)
+        self.empty = ttk.Label(self.inside, style="Muted.TLabel", wraplength=WIDTH, justify="left", text=empty)
+
+    def _fit(self):
+        high, room = self.inside.winfo_reqheight(), self.canvas.winfo_height()
+        self.canvas.itemconfigure(self._inside, width=self.canvas.winfo_width())
+        self.canvas.configure(scrollregion=(0, 0, 1, max(high, room)))
+        if (high > room > 1) != bool(self.bar.winfo_manager()):
+            if self.bar.winfo_manager():
+                self.bar.pack_forget()
+            else:
+                self.bar.pack(side="right", fill="y", before=self.canvas)
+
+    def wheel(self, event):
+        if self.inside.winfo_reqheight() > self.canvas.winfo_height():
+            self.canvas.yview_scroll(int(-event.delta / 120 * 40), "units")
+        return "break"
+
+    def add(self):
+        self.shelf.add()
+        self.page.win.after(50, lambda: self.canvas.winfo_exists() and self.canvas.yview_moveto(1))
+
+    def keep(self):
+        for row in self.rows.values():
+            row.keep()
+
+    def refresh(self):
+        shelf = self.shelf
+        them = {one["id"]: one for one in shelf.list}
+        if list(them) != list(self.rows):
+            for rid in [rid for rid in self.rows if rid not in them]:
+                self.rows.pop(rid).frame.destroy()
+            for rid, one in them.items():
+                if rid not in self.rows:
+                    self.rows[rid] = RewardRow(self, one)
+            if them:
+                self.empty.pack_forget()
+            if them and not self.heads.winfo_children():
+                RewardRow.heads(self.heads, shelf)
+        if not them:
+            self.empty.pack(anchor="w", pady=8)
+            for child in self.heads.winfo_children():
+                child.destroy()
+        for row in self.rows.values():
+            row.refresh()
+        self.problem.configure(text=next(filter(None, (
+            shelf.problem(one) and f"“{one['title']}”: {shelf.problem(one)}" for one in shelf.list)), ""))
+
+
 class RewardRow:
-    """One reward on the Channel points page."""
+    """One reward on the Channel points page, or one Power-up."""
     COLUMNS = (("REWARD", 170), ("POINTS", 62), ("PLAYS", 158), ("COOLDOWN", 102), ("PER STREAM", 88))
 
     @classmethod
-    def heads(cls, parent):
+    def heads(cls, parent, shelf):
         ttk.Frame(parent, width=26, height=1).pack(side="left")
         for text, width in cls.COLUMNS:
             box = ttk.Frame(parent, width=width, height=20)
             box.pack_propagate(False)
             box.pack(side="left", padx=(0, 6))
-            ttk.Label(box, text=text, style="Section.TLabel").pack(side="left")
+            ttk.Label(box, text=shelf.HEADS.get(text, text), style="Section.TLabel").pack(side="left")
 
-    def __init__(self, page, reward):
-        self.page, self.plugin, self.reward = page, page.plugin, reward
+    def __init__(self, shown, reward):
+        page = shown.page
+        self.page, self.plugin, self.reward, self.shelf = page, page.plugin, reward, shown.shelf
         self._plays = []                # what's in the list: "all", "group:…" or "sound:…"
-        row = self.frame = ttk.Frame(page.inside)
+        row = self.frame = ttk.Frame(shown.inside)
         row.pack(fill="x", pady=(0, 6))
         self.on = tk.BooleanVar(page.win, reward["on"])
         edge = ttk.Frame(row, width=26, height=28)
@@ -569,7 +670,7 @@ class RewardRow:
         self.most = ttk.Combobox(box(widths[4]), state="readonly")
         for widget in (self.title, self.cost, self.plays, self.cooldown, self.most):
             widget.pack(fill="both", expand=True)
-            widget.bind("<MouseWheel>", page.wheel)
+            widget.bind("<MouseWheel>", shown.wheel)
         for entry in (self.title, self.cost):
             for event in ("<Return>", "<FocusOut>"):
                 entry.bind(event, lambda e: self.keep())
@@ -578,10 +679,10 @@ class RewardRow:
             combo.bind("<<ComboboxSelected>>", lambda e, f=chosen: (e.widget.selection_clear(), f()))
         away = tk.Label(row, text="✕", bg=page.colors["BG"], fg=page.colors["MUTED"], cursor="hand2", font=("Segoe UI", 10))
         away.pack(side="left", padx=4)
-        away.bind("<Button-1>", lambda e: self.plugin.channel.remove(self.reward))
+        away.bind("<Button-1>", lambda e: self.shelf.remove(self.reward))
 
     def refresh(self):
-        reward = self.reward = self.plugin.channel.get(self.reward["id"])
+        reward = self.reward = self.shelf.get(self.reward["id"])
         self.on.set(reward["on"])
         focus = self.page.win.focus_get()
         for entry, value in ((self.title, reward["title"]), (self.cost, str(reward["cost"]))):
@@ -597,7 +698,7 @@ class RewardRow:
         self.most.current(self.times.index(reward["most"]))
 
     def _fill_plays(self):
-        sounds, channel, now = self.plugin.sounds, self.plugin.channel, self.reward["plays"]
+        sounds, channel, now = self.plugin.sounds, self.shelf, self.reward["plays"]
         self._plays = ["all"] + ["group:" + g["name"] for g in sounds.groups] + \
             ["sound:" + s["id"] for s in sorted(sounds.all, key=lambda s: s["name"].casefold())]
         if now not in self._plays:
@@ -608,16 +709,15 @@ class RewardRow:
     def _turn(self):
         on = self.on.get()
         self.keep()
-        self.plugin.channel.change(self.reward, on=on)
+        self.shelf.change(self.reward, on=on)
 
     def keep(self):
         """The name and the price, if Twitch accepts them."""
-        reward, channel = self.reward, self.plugin.channel
+        reward, channel = self.reward, self.shelf
         title = " ".join(self.title.get().split())[:LONGEST_NAME] or reward["title"]
         if title != reward["title"]:
             title = channel.free_title(title, reward["id"])
-        digits = "".join(c for c in self.cost.get() if c in "0123456789")
-        cost = min(int(digits[:9]), MOST_POINTS) if digits.strip("0") else reward["cost"]
+        cost = channel.price(self.cost.get()) or reward["cost"]
         for entry, value in ((self.title, title), (self.cost, str(cost))):
             if entry.get() != value:
                 entry.delete(0, "end")
@@ -627,10 +727,10 @@ class RewardRow:
     def _plays_chosen(self):
         plays = self._plays[self.plays.current()]
         self.keep()
-        self.plugin.channel.change(self.reward, plays=plays)
+        self.shelf.change(self.reward, plays=plays)
 
     def _cooldown_chosen(self):
-        self.plugin.channel.change(self.reward, cooldown=self.seconds[self.cooldown.current()])
+        self.shelf.change(self.reward, cooldown=self.seconds[self.cooldown.current()])
 
     def _most_chosen(self):
-        self.plugin.channel.change(self.reward, most=self.times[self.most.current()])
+        self.shelf.change(self.reward, most=self.times[self.most.current()])

@@ -12,9 +12,10 @@ class Item(NamedTuple):
     """A sound that was asked for."""
     sound: dict
     who: str = ""               # the viewer, "": the user
-    source: str = "you"         # you, points or chat; listen: in the window where it's changed
+    source: str = "you"         # you, points, chat or bits; listen: in the window where it's changed
     rolled: bool = False        # was it picked at random?
     answer: Optional[Callable] = None       # answer(""): it plays; answer(why): it doesn't: full, broken or stopped
+    bits: int = 0               # what the viewer paid: there's always a place for it
 
 
 class Playing(NamedTuple):
@@ -22,6 +23,7 @@ class Playing(NamedTuple):
     voice: Any
     who: str
     alert: int                  # its number in OBS, 0: none
+    item: Any = None
 
 
 class Line:
@@ -34,31 +36,58 @@ class Line:
         self._music = None      # what was done with the music: "softer", "paused" or None
         self._ticking = False
         self._break = False     # was there a break the last time we looked?
+        self._owed = []         # [Item] that were paid for, for when the sounds have an output again
+        self.silent = False     # the last one couldn't be heard: there's no output
 
     @property
     def busy(self):
         return bool(self.now or self.waiting or self._rolling)
 
-    def play(self, sound, who="", source="you", rolled=False, answer=None):
+    def play(self, sound, who="", source="you", rolled=False, answer=None, bits=0):
         """Returns "playing", "waiting" or "" (the line is full, or it can't be played)."""
-        item, choice = Item(sound, who, source, rolled, answer), self._plugin.settings["more"]
-        if choice == "replace":
+        item, choice = Item(sound, who, source, rolled, answer, bits), self._plugin.settings["more"]
+        if choice == "replace" and not self.paid:
             self.stop()
-        elif self._rolling or self.now and (choice == "turn" or len(self.now) >= TOGETHER):
-            if len(self.waiting) >= self._plugin.settings["most"]:
+        elif self._rolling or self.now and (choice != "together" or len(self.now) >= TOGETHER):
+            if not bits and len([i for i in self.waiting if not i.bits]) >= self._plugin.settings["most"]:
                 if source == "you":
                     self._api.flash("The line of sounds is full")
                 self._answer(item, "full")
                 return ""
-            self.waiting.append(item)
+            at = len(self.waiting)
+            if bits and self._plugin.settings["bits_first"]:        # (after the others that were paid for)
+                at = next((i for i, other in enumerate(self.waiting) if not other.bits), at)
+            self.waiting.insert(at, item)
             self._changed()
             return "waiting"
         return "playing" if self._begin(item) else ""
 
     def listen(self, sound):
         """Only this one, right now: for the window where it's changed. Returns its Voice, or None."""
-        self.stop()
+        self.stop_unpaid()
         return self._start(Item(sound, source="listen"), 0)
+
+    @property
+    def paid(self):
+        """How many that a viewer paid for with Bits still have to be heard."""
+        return len([item for item in self.waiting if item.bits]) + bool(self._rolling and self._rolling[0].bits) + \
+            len([playing for playing in self.now if playing.item is not None and playing.item.bits])
+
+    def stop_unpaid(self):
+        """Everything but what was paid for."""
+        gone = [item for item in self.waiting if not item.bits]
+        self.waiting = [item for item in self.waiting if item.bits]
+        if self._rolling and not self._rolling[0].bits:
+            gone.insert(0, self._rolling[0])
+            self._plugin.alert.end(self._rolling[1])
+            self._rolling = None
+        for playing in self.now:
+            if not (playing.item is not None and playing.item.bits):
+                self._plugin.alert.end(playing.alert)
+                playing.voice.stop()
+        for item in gone:
+            self._answer(item, "stopped")
+        self._changed()
 
     def stop(self):
         """Everything, also what's waiting."""
@@ -132,8 +161,8 @@ class Line:
         device = settings["output"] or self._api.output
         self._quieter()
         voice = plugin.output.play(data, gain, settings["longest"], device, self._api.output)
-        self.now.append(Playing(sound, voice, item.who, alert))
-        if item.answer is not None:
+        self.now.append(Playing(sound, voice, item.who, alert, item))
+        if item.answer is not None or item.source != "listen":
             self._unsure.append((voice, item))
         self._tick()
         self._changed()
@@ -148,12 +177,20 @@ class Line:
     def _step(self):
         on_break = bool(self._api.on_break)
         if on_break and not self._break and self._plugin.settings["break"]:
-            self.stop()
+            self.stop_unpaid()
         self._break = on_break
         unsure, self._unsure = self._unsure, []
         for voice, item in unsure:
-            if voice.started or voice.over:
-                self._answer(item, "broken" if voice.failed and not voice.started else "")
+            if voice.failed and not voice.started:
+                self._set_silent(True)
+                if item.bits:
+                    self._owed.append(item)
+                else:
+                    self._answer(item, "broken")
+            elif voice.started or voice.over:
+                if voice.started:
+                    self._set_silent(False)
+                self._answer(item, "")
             else:
                 self._unsure.append((voice, item))
         over = [n for n in self.now if n.voice.over]
@@ -161,7 +198,10 @@ class Line:
         if any(n.voice.failed for n in over):
             waiting, self.waiting = self.waiting, []
             for item in waiting:
-                self._answer(item, "broken")
+                if item.bits:
+                    self._owed.append(item)
+                else:
+                    self._answer(item, "broken")
             for playing in over:
                 self._plugin.alert.end(playing.alert)
             self._api.flash("The sounds have no output: choose one in Settings › Sound effects")
@@ -175,6 +215,18 @@ class Line:
         if over:
             self._changed()
         self._plugin.moved()
+
+    def heard(self):
+        """There's an output (again)."""
+        self._set_silent(False)
+        if self.waiting:
+            self._tick()
+
+    def _set_silent(self, silent):
+        """silent: there's no output. What was paid for waits until there is one again."""
+        self.silent = silent
+        if not silent and self._owed:
+            self.waiting[:0], self._owed = self._owed, []
 
     # ------------------------------------------------------------ the music
     def _quieter(self):
@@ -198,7 +250,7 @@ class Line:
         self._plugin.line_changed()
 
     def close(self):
-        waiting = ([self._rolling[0]] if self._rolling else []) + self.waiting
+        waiting = ([self._rolling[0]] if self._rolling else []) + self.waiting + self._owed
         self.waiting, self._rolling = [], None
         for playing in self.now:
             self._plugin.alert.end(playing.alert)
