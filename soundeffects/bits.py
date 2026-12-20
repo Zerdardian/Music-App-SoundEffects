@@ -136,12 +136,12 @@ class Bits(Shelf):
 
     def used(self, key, use):
         one = self.get(key)
-        self._play(one["plays"] if one is not None else "all", use)
+        self._play(one["plays"] if one is not None else "all", use, "bits:" + key)
 
     def linked_used(self, twitch_id, use):
         self._play(self.linked.get(twitch_id, "all"), use)
 
-    def _play(self, plays, use):
+    def _play(self, plays, use, key=""):
         """It's paid for, so it plays: another sound if this one is gone."""
         if plays.startswith("sound:") and self.plugin.sounds.get(plays[6:]) is None:
             plays = "all"
@@ -154,4 +154,6 @@ class Bits(Shelf):
                 use["answer"]("" if why == "stopped" else f"Sorry {user}, that sound can't be played right now.")
                 return
             use["answer"](self.plugin.texts.chat(sound, user, kind_of(sound, random), bits))
+            if key:
+                self.channel.worked(key, use, sound)
         self.channel.play(plays, user, "bits", done, bits)

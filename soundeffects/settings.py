@@ -80,8 +80,9 @@ class SettingsPages:
         self.refresh()
 
     def closed(self):
-        self.rewards.keep()
-        self.powerups.keep()
+        if not self.plugin.channel.managed:     # (otherwise they were changed in that plugin's list, not here)
+            self.rewards.keep()
+            self.powerups.keep()
         self._keep_texts()
         self.plugin.page = None
 

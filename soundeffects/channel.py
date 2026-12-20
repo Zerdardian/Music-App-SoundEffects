@@ -154,8 +154,17 @@ class Channel(Shelf):
             answer("" if reward is None else "You can't use that here.", False)
             return
         user, random = use["user"], not reward["plays"].startswith("sound:")
-        self.play(reward["plays"], user, "points", lambda sound, why: answer(
-            WHY[why] if why else self.plugin.texts.chat(sound, user, kind_of(sound, random)), not why))
+
+        def done(sound, why):
+            answer(WHY[why] if why else self.plugin.texts.chat(sound, user, kind_of(sound, random)), not why)
+            if not why:
+                self.worked("points:" + rid, use, sound)
+        self.play(reward["plays"], user, "points", done)
+
+    def worked(self, key, use, sound):
+        """For the plugin that has all rewards in its list (see shared.py): more can happen after it."""
+        if hasattr(self.twitch, "reward_worked"):
+            self.twitch.reward_worked(self.api.id, key, use, {"sound": sound["name"]})
 
     def play(self, plays, user, source, then, bits=0):
         """then(sound, "") once it plays, or then(None, why) if it doesn't."""

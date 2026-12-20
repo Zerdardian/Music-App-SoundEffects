@@ -91,9 +91,10 @@ class SoundEditor:
         low = ttk.Frame(self.tabs[2])
         low.pack(side="bottom", fill="x", pady=(0, 14))
         self._word(low)
-        channel, now = plugin.channel, "All of them are in Settings › Sound effects › "
-        self.own = [OwnOne(self, channel, "left", "CHANNEL POINTS", "Its own reward on my channel", "Points", 300, now + "Channel points."),
-                    OwnOne(self, channel.bits, "right", "BITS", "Its own Power-up on my channel", "Bits", 25, now + "Power-ups.")]
+        channel, now = plugin.channel, "All of them are in Settings › "
+        points, bits = ["Stream helper › Rewards."] * 2 if channel.managed else ["Sound effects › Channel points.", "Sound effects › Power-ups."]
+        self.own = [OwnOne(self, channel, "left", "CHANNEL POINTS", "Its own reward on my channel", "Points", 300, now + points),
+                    OwnOne(self, channel.bits, "right", "BITS", "Its own Power-up on my channel", "Bits", 25, now + bits)]
         self.name.bind("<KeyRelease>", lambda e: [one.follow(self.name.get()) for one in self.own])
         self.show_tab(0)
         ttk.Button(buttons, text="Remove…", command=self._remove).pack(side="left")
