@@ -2,9 +2,41 @@
 api.shared("soundeffects", "player") (None while this plugin is off)."""
 
 
+WHO = {"subs_vips": "subs"}             # what that plugin calls our choices
+
+
 class Player:
     def __init__(self, plugin):
         self.plugin = plugin
+
+    # ------------------------------------------------------------ the commands, for a plugin that has them all in one list
+    def standard(self):
+        """As standard() in the Twitch plugin's extras.py: the command for a random sound, and those of sounds. ticks: {setting: text}"""
+        settings = self.plugin.settings
+        every = {"who": WHO.get(settings["chat_who"], settings["chat_who"]), "wait": settings["chat_wait"], "each": True,
+                 "more": ("WHAT IT SAYS", "In chat and in its alert: the same texts are for channel points and Bits.", "Texts of sounds…",
+                          self.plugin.open_texts)}
+        return [{"key": "random", "name": settings["chat_word"], "first": "!sound", "on": settings["chat_random"],
+                 "about": "Plays a random sound" + (", or the one they name" if settings["chat_pick"] else ""), "title": "Play a random sound",
+                 "ticks": {"chat_pick": ("With a name after it, that sound", settings["chat_pick"])}, **every}] + [
+                {"key": "sound:" + sound["id"], "name": sound["command"], "first": sound["command"], "on": None,
+                 "about": f"Plays “{sound['name']}”", "title": f"Play “{sound['name']}”", **every}
+                for sound in self.plugin.sounds.all if sound.get("command")]
+
+    def change_standard(self, key, **values):
+        """on (only of the random one), name, and the ticks."""
+        if key == "random":
+            names = {"on": "chat_random", "name": "chat_word"}
+            self.plugin.change(**{names.get(name, name): value for name, value in values.items()})
+            if self.plugin.page is not None:
+                self.plugin.page.commands_changed()
+            return
+        sound = self.plugin.sounds.get(key.partition(":")[2])
+        if sound is not None and values.get("name"):
+            sound["command"] = values["name"]
+            self.plugin.change()
+
+    # ------------------------------------------------------------ the sounds
 
     def sounds(self):
         """[{"id", "name", "group"}]"""

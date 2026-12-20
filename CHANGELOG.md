@@ -23,6 +23,7 @@ What's new in the Sound effects plugin for Music Player, newest first.
   sound's own window. If Twitch's AutoMod doesn't accept it, the page says so.
 - The alert shows how many Bits it was, can have its own variation for them, and {bits} works in every text.
 - Other plugins can play your sounds, such as Stream helper with a command or a timer.
+- With Stream helper, !sound and the commands of your sounds are in its list, so the page Chat commands is hidden here.
 - Needs Music Player 1.21.0.
 
 **1.0.2** (2026-12-20)

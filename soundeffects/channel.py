@@ -168,6 +168,11 @@ class Channel(Shelf):
         self.plugin.line.play(sound, user, source, random, lambda why: then(sound, why), bits)
 
     # ------------------------------------------------------------ commands in chat
+    @property
+    def managed(self):
+        """Does another plugin, such as Stream helper, have all commands in its own list? (See shared.py.)"""
+        return getattr(self.twitch, "managed", False)
+
     def commands(self):
         settings = self.plugin.settings
         own = [s["command"] for s in self.plugin.sounds.all if s.get("command")]
@@ -177,8 +182,9 @@ class Channel(Shelf):
         """Why this word can't be a command, or "". sound: the one it's for, None: for a random one."""
         if not word:
             return ""
-        if self.twitch is not None and self.twitch.taken(word):
-            return f"{word} is already a command of the Twitch plugin."
+        owner = self.twitch.taken_by(word, self.api.id) if self.twitch is not None else ""
+        if owner:
+            return f"{word} is already a command of " + {"twitch": "the Twitch plugin", "streamhelper": "Stream helper"}.get(owner, owner) + "."
         for other in self.plugin.sounds.all:
             if other is not sound and other.get("command") == word:
                 return f"{word} already plays “{other['name']}”."
@@ -188,12 +194,12 @@ class Channel(Shelf):
 
     def command_typed(self, word, rest, message):
         settings, sounds, mod = self.plugin.settings, self.plugin.sounds, message["mod"]
-        who, word = settings["chat_who"], word.casefold()
-        if not mod and (who in ROLES and not message["roles"] & ROLES[who] or
-                        message["blocked"] and settings["points_blocked"]):
+        who, word, rule = settings["chat_who"], word.casefold(), message.get("rule")     # (a rule: see managed())
+        may = rule["may"] if rule else mod or who not in ROLES or bool(message["roles"] & ROLES[who])
+        if not may or not mod and message["blocked"] and settings["points_blocked"]:
             return
-        now, viewer = time.monotonic(), message["user_id"]
-        if not mod and now - self._answered.get(viewer, -1e9) < settings["chat_wait"]:
+        now, viewer = time.monotonic(), (word, message["user_id"] if rule["each"] else "") if rule else message["user_id"]
+        if not mod and now - self._answered.get(viewer, -1e9) < (rule["wait"] if rule else settings["chat_wait"]):
             return
         if word == settings["chat_word"] and settings["chat_random"]:
             plays, sound = "all", None
@@ -217,6 +223,7 @@ class Channel(Shelf):
             text = self.plugin.texts.chat(played, message["user"], kind_of(played, sound is None))
             if text:
                 message["answer"](text, "message")
+            message.get("worked", lambda values: None)({"sound": played["name"]})
         self.play(plays, message["user"], "chat", done)
 
     def close(self):

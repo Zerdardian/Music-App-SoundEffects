@@ -327,7 +327,8 @@ class SettingsPages:
         self._head(page, "A RANDOM SOUND")
         row = ttk.Frame(page)
         row.pack(fill="x", pady=(0, 4))
-        self._tick(row, "chat_random", "A random sound with the command").pack(side="left", pady=0)
+        self.random_tick = self._tick(row, "chat_random", "A random sound with the command")
+        self.random_tick.pack(side="left", pady=0)
         self.word = self.entry(row, 16)
         self.word.insert(0, settings["chat_word"])
         self.word.pack(side="left", padx=10, ipady=3)
@@ -342,6 +343,15 @@ class SettingsPages:
         self._choice(page, "chat_wait", "A viewer waits before the next one", WAITS)
         self._note(page, "You and your mods never have to wait. With too many sounds in the line already, a command does nothing. "
                          "Blocked viewers can't use them either, if you ticked that for the rewards.", top=4)
+
+    def commands_changed(self):
+        """Another plugin, that has all commands in its own list, changed ours."""
+        settings = self.plugin.settings
+        self.word.delete(0, "end")
+        self.word.insert(0, settings["chat_word"])
+        self.random_tick.var.set(settings["chat_random"])
+        self.pick_tick.var.set(settings["chat_pick"])
+        self._show_words()
 
     def _keep_word(self):
         word = command(self.word.get())

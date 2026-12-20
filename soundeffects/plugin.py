@@ -18,7 +18,7 @@ from .alert import Alert
 from .channel import Channel
 from .line import Line
 from .output import RATE, Output
-from .settings import PAGES, SettingsPages
+from .settings import CHAT, PAGES, TEXTS, SettingsPages
 from .shared import Player
 from .sounds import Sounds
 from .texts import Texts, carry_over
@@ -120,7 +120,11 @@ class SoundEffects:
             self.window.redraw()
         self.status_changed()
 
+    def open_texts(self):
+        self.api.open_settings(TEXTS)
+
     def status_changed(self):
+        self.api.hide_pages([CHAT] if self.channel is not None and self.channel.managed else [])
         if self.page is not None:
             self.page.refresh()
 
