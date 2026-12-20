@@ -7,6 +7,7 @@ Each is a dict in the settings: id, on, title, cost, cooldown (seconds), most (t
 import uuid
 
 LONGEST_NAME = 45               # what Twitch allows
+LONGEST_ABOUT = 200
 
 
 class Shelf:

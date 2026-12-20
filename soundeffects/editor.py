@@ -482,13 +482,19 @@ class OwnOne:
         self.cooldown = ttk.Combobox(editor._row(page, "Cooldown"), state="readonly", width=26, values=[waiting(s) for s in self.seconds])
         self.cooldown.current(self.seconds.index(now["cooldown"]))
         self.cooldown.pack(side="right")
+        self.about = None
+        if hasattr(shelf, "about"):
+            self._plays = {"plays": "sound:" + self.sound["id"], "prompt": (self.before or {}).get("prompt", "")}
+            ttk.Label(page, text="Description on Twitch").pack(anchor="w", pady=(0, 4))
+            self.about = editor._entry(page, 24, shelf.about(self._plays))
+            self.about.pack(fill="x", ipady=3, pady=(0, 8))
         need, text = shelf.status()
         ttk.Label(page, style="Muted.TLabel", wraplength=395, justify="left", text=text if need else where).pack(anchor="w")
         self._turn()
 
     def _turn(self):
         on = self.on.get()
-        for entry in (self.title, self.cost):
+        for entry in filter(None, (self.title, self.cost, self.about)):
             entry.configure(state="normal" if on else "disabled")
         self.cooldown.configure(state="readonly" if on else "disabled")
 
@@ -505,6 +511,8 @@ class OwnOne:
 
     def wrong(self):
         """What's wrong with it, or ""."""
+        if self.about is not None:              # (now, as the sound may get another name when it's saved)
+            self._about = self.shelf.typed_about(self._plays, self.about.get())
         if not self.on.get():
             return ""
         power = self.shelf.SETTING == "powerups"
@@ -517,6 +525,8 @@ class OwnOne:
     def keep(self):
         if self.on.get():
             values = {"on": True, "title": self._title(), "cost": self.shelf.price(self.cost.get()), "cooldown": self.seconds[self.cooldown.current()]}
+            if self.about is not None:
+                values["prompt"] = self._about
             if self.before:
                 self.shelf.change(self.before, **values)
             else:

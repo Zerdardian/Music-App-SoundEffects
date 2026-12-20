@@ -8,7 +8,7 @@ in bits.py.
 import time
 
 from .bits import Bits
-from .shelf import Shelf
+from .shelf import LONGEST_ABOUT, Shelf
 from .texts import kind_of
 
 LOOK = 1000                     # ms between looking if the Twitch plugin is (still) on, and if the rewards are paused
@@ -45,6 +45,15 @@ class Channel(Shelf):
     def _prompt(self, reward):
         what = f"“{self.plays(reward['plays'])}”" if reward["plays"].startswith("sound:") else "a random sound"
         return f"Plays {what} on stream. If it can't be played, you get your points back."
+
+    def about(self, reward):
+        """What viewers read with it."""
+        return reward["prompt"] or self._prompt(reward)
+
+    def typed_about(self, reward, text):
+        """What to keep of what the user typed: "" if it's our own text (that follows what it plays), or nothing."""
+        text = " ".join(text.split())[:LONGEST_ABOUT]
+        return "" if text == self._prompt(reward) else text
 
     @property
     def shelves(self):
@@ -102,7 +111,7 @@ class Channel(Shelf):
     # ------------------------------------------------------------ what the Twitch plugin asks and tells
     def rewards(self):
         closed = bool(self.why_paused())
-        return {r["id"]: {"on": r["on"], "title": r["title"], "cost": r["cost"], "prompt": r["prompt"] or self._prompt(r),
+        return {r["id"]: {"on": r["on"], "title": r["title"], "cost": r["cost"], "prompt": self.about(r),
                           "cooldown": r["cooldown"], "most": r["most"], "color": self.color(r), "closed": closed,
                           "changed": r["changed"]} for r in self.list}
 

@@ -219,7 +219,7 @@ class SettingsPages:
     # ------------------------------------------------------------ Channel points
     def _points(self, page):
         self._note(page, "Viewers play a sound with their channel points. The Twitch plugin puts these rewards on your channel, and "
-                         "they're paused while the player is closed.")
+                         "they're paused while the player is closed. The line under a reward is its description: what viewers read when they click it.")
         row = ttk.Frame(page)
         row.pack(fill="x", pady=(10, 12))
         self.points_status = ttk.Label(row, wraplength=WIDTH - 150, justify="left")
@@ -251,6 +251,9 @@ class SettingsPages:
         if self.plugin.channel.twitch is None:
             return
         need, _text = self.plugin.channel.status()
+        if need == "permission" and hasattr(self.plugin.channel.twitch, "allow"):
+            self.plugin.channel.twitch.allow()
+            return
         self.plugin.channel.twitch.open_settings(points=need != "connect")
 
     # ------------------------------------------------------------ Power-ups
@@ -539,7 +542,7 @@ class SettingsPages:
         need, text = channel.status()
         self.points_status.configure(text=text, foreground=self.colors["ACCENT" if text.startswith("●") else "FG"])
         if need in ("connect", "permission", "own"):
-            self.points_button.configure(text="Open Twitch")
+            self.points_button.configure(text="Allow…" if need == "permission" else "Open Twitch")
             self.points_button.pack(side="left", padx=12)
         else:
             self.points_button.pack_forget()
@@ -553,7 +556,7 @@ class SettingsPages:
         need, text = channel.bits.status()
         self.bits_status.configure(text=text, foreground=self.colors["ACCENT" if text.startswith("●") else "FG"])
         if need in ("connect", "own", "permission"):
-            self.bits_button.configure(text="Connect to Twitch" if need == "connect" else "Log in again")
+            self.bits_button.configure(text="Connect to Twitch" if need == "connect" else "Allow…" if need == "permission" else "Log in again")
             self.bits_button.pack(side="left", padx=12)
         else:
             self.bits_button.pack_forget()
@@ -649,8 +652,10 @@ class RewardRow:
         page = shown.page
         self.page, self.plugin, self.reward, self.shelf = page, page.plugin, reward, shown.shelf
         self._plays = []                # what's in the list: "all", "group:…" or "sound:…"
-        row = self.frame = ttk.Frame(shown.inside)
-        row.pack(fill="x", pady=(0, 6))
+        self.frame = ttk.Frame(shown.inside)
+        self.frame.pack(fill="x", pady=(0, 6))
+        row = ttk.Frame(self.frame)
+        row.pack(fill="x")
         self.on = tk.BooleanVar(page.win, reward["on"])
         edge = ttk.Frame(row, width=26, height=28)
         edge.pack_propagate(False)
@@ -671,7 +676,12 @@ class RewardRow:
         for widget in (self.title, self.cost, self.plays, self.cooldown, self.most):
             widget.pack(fill="both", expand=True)
             widget.bind("<MouseWheel>", shown.wheel)
-        for entry in (self.title, self.cost):
+        self.about = None
+        if "prompt" in reward:                  # (Power-ups have none)
+            self.about = page.entry(self.frame, 10)
+            self.about.pack(fill="x", padx=(26, 30), pady=(4, 6), ipady=3)
+            self.about.bind("<MouseWheel>", shown.wheel)
+        for entry in filter(None, (self.title, self.cost, self.about)):
             for event in ("<Return>", "<FocusOut>"):
                 entry.bind(event, lambda e: self.keep())
         for combo, chosen in ((self.plays, self._plays_chosen), (self.cooldown, self._cooldown_chosen),
@@ -685,7 +695,10 @@ class RewardRow:
         reward = self.reward = self.shelf.get(self.reward["id"])
         self.on.set(reward["on"])
         focus = self.page.win.focus_get()
-        for entry, value in ((self.title, reward["title"]), (self.cost, str(reward["cost"]))):
+        texts = [(self.title, reward["title"]), (self.cost, str(reward["cost"]))]
+        if self.about is not None:
+            texts.append((self.about, self.shelf.about(reward)))
+        for entry, value in texts:
             if entry is not focus and entry.get() != value:
                 entry.delete(0, "end")
                 entry.insert(0, value)
@@ -722,7 +735,13 @@ class RewardRow:
             if entry.get() != value:
                 entry.delete(0, "end")
                 entry.insert(0, value)
-        channel.change(reward, title=title, cost=cost)
+        more = {}
+        if self.about is not None:
+            more["prompt"] = channel.typed_about(reward, self.about.get())
+        channel.change(reward, title=title, cost=cost, **more)
+        if more and self.about.get() != channel.about(self.reward):
+            self.about.delete(0, "end")
+            self.about.insert(0, channel.about(self.reward))
 
     def _plays_chosen(self):
         plays = self._plays[self.plays.current()]
