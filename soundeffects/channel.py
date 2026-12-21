@@ -8,6 +8,7 @@ in bits.py.
 import time
 
 from .bits import Bits
+from .rising import Rising
 from .shelf import LONGEST_ABOUT, Shelf
 from .texts import kind_of
 
@@ -30,6 +31,7 @@ class Channel(Shelf):
         super().__init__(plugin)
         self.bits = Bits(plugin, self)
         self.twitch = None              # the Twitch plugin's Extras
+        self.rising = Rising(self)
         self._paused = None             # were the rewards paused, the last time we looked?
         self._answered = {}             # viewer -> when they last played a sound with a command
         self._look()
@@ -81,6 +83,7 @@ class Channel(Shelf):
             self.plugin.status_changed()
         else:
             self.look_again()
+        self.rising.look_again()
         self.api.after(LOOK, self._look)
 
     def look_again(self):
@@ -159,6 +162,7 @@ class Channel(Shelf):
             answer(WHY[why] if why else self.plugin.texts.chat(sound, user, kind_of(sound, random)), not why)
             if not why:
                 self.worked("points:" + rid, use, sound)
+                self.rising.used(rid)
         self.play(reward["plays"], user, "points", done)
 
     def worked(self, key, use, sound):
@@ -236,5 +240,7 @@ class Channel(Shelf):
         self.play(plays, message["user"], "chat", done)
 
     def close(self):
+        if not self.managed:            # (without us nothing would make them cheaper again)
+            self.rising.look_again(everything=True)
         if self.twitch is not None:
             self.twitch.leave(self.api.id)

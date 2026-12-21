@@ -289,10 +289,11 @@ class SoundsWindow:
         def named(item):
             return item.sound["name"] + (f", for {item.who}" if item.who else "")
         now = " + ".join(named(n) for n in line.now)
-        waiting = [named(item) for item in line.waiting]
         text = f"▶  {now}" if now else ""
-        if waiting:
-            text += f"   ·   then: {waiting[0]}" + (f" and {len(waiting) - 1} more" if len(waiting) > 1 else "")
+        if line.next:
+            item, left = line.next
+            text += ("   ·   then: " if now else "Next" + (f" in {clock(max(1, round(left)))}" if left else "") + ": ") + named(item) + (
+                f" and {len(line.waiting) - 1} more" if len(line.waiting) > 1 else "")
         self.status.configure(text=text if len(text) < 70 else text[:69] + "…")
         self._mark()
         self.moved()

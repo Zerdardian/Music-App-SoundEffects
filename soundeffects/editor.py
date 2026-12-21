@@ -11,6 +11,7 @@ from PIL import Image, ImageTk
 from .alert import ANY, BIGGEST, KINDS, SIGNS
 from .channel import command
 from .output import RATE
+from .rising import RiseWindow, short
 from .settings import COOLDOWNS, RED, waiting
 from .shelf import LONGEST_NAME
 from .slider import Slider
@@ -470,6 +471,10 @@ class OwnOne:
         page.pack_propagate(False)
         self.before = shelf.of(self.sound)
         now = self.before or {"on": False, "title": self.sound["name"], "cost": cost, "cooldown": 60}
+        self.rising = getattr(shelf, "rising", None)            # (never for Bits)
+        self.rise = self.rising.of(self.before) if self.rising else None
+        if self.rising and self.before:
+            now = {**now, "cost": self.rising.normal(self.before)}
         editor._head(page, head, top=0)
         self.on = tk.BooleanVar(editor.win, now["on"])
         ttk.Checkbutton(page, text=tick, variable=self.on, takefocus=0, command=self._turn).pack(anchor="w", pady=(0, 8))
@@ -477,6 +482,10 @@ class OwnOne:
         self.cost = editor._entry(editor._row(page, price), 24, str(now["cost"]))
         for entry in (self.title, self.cost):
             entry.pack(side="right", ipady=3)
+        self.rise_button = None
+        if self.rising:
+            self.rise_button = ttk.Button(editor._row(page, "More expensive each time"), text=short(self.rise), takefocus=0, command=self._rises)
+            self.rise_button.pack(side="right")
         self._named = not self.before           # does its name follow that of the sound?
         self.title.bind("<Key>", lambda e: setattr(self, "_named", False))
         self.seconds = sorted({*COOLDOWNS, now["cooldown"]})
@@ -498,6 +507,15 @@ class OwnOne:
         for entry in filter(None, (self.title, self.cost, self.about)):
             entry.configure(state="normal" if on else "disabled")
         self.cooldown.configure(state="readonly" if on else "disabled")
+        if self.rise_button is not None:
+            self.rise_button.state(["!disabled" if on else "disabled"])
+
+    def _rises(self):
+        def done(rise):
+            self.rise = rise
+            self.rise_button.configure(text=short(rise))
+        self.rise_window = RiseWindow(self.editor.plugin, self.editor.win, self.shelf.price(self.cost.get()), self.rise, done,
+                                      self.before["cost"] if self.before and self.rising.is_up(self.before) else None)
 
     def follow(self, name):
         if self._named:
@@ -521,6 +539,8 @@ class OwnOne:
             return f"There's another {'Power-up' if power else 'reward'} called “{self._title()}”. Choose a different name."
         if not self.shelf.price(self.cost.get()):
             return f"How many {'Bits does its Power-up' if power else 'points does its reward'} cost?"
+        if self.rise and self.rise["top"] and self.rise["top"] <= self.shelf.price(self.cost.get()):
+            return "The most that its reward can cost has to be higher than its price: see “More expensive each time”."
         return ""
 
     def keep(self):
@@ -528,9 +548,9 @@ class OwnOne:
             values = {"on": True, "title": self._title(), "cost": self.shelf.price(self.cost.get()), "cooldown": self.seconds[self.cooldown.current()]}
             if self.about is not None:
                 values["prompt"] = self._about
-            if self.before:
-                self.shelf.change(self.before, **values)
-            else:
-                self.shelf.add(plays="sound:" + self.sound["id"], **values)
+            one = self.before or self.shelf.add(plays="sound:" + self.sound["id"], **values)
+            if self.rising:
+                values["cost"] = self.rising.choose(one, values["cost"], self.rise)
+            self.shelf.change(one, **values)
         elif self.before and self.before["on"]:
             self.shelf.change(self.before, on=False)

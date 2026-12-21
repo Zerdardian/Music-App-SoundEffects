@@ -7,6 +7,9 @@ What's new in the Sound effects plugin for Music Player, newest first.
   a name and add it. You can take more than one from the same file. “From a longer file…” is next to “Add sounds…”, and dropping a
   long file or a video on your sounds opens it too. For a song there's also “Make a sound effect…” when you right-click it. The
   file itself isn't changed. This needs ffmpeg, a free program; without it, the window says how to get it.
+- Wait between sounds: with “Waits for its turn”, choose how long it stays quiet after a sound, from 1 second to 5 minutes. There's one
+  for the sounds you play yourself and one for those from Twitch (channel points, Bits, commands and Stream helper). The music comes
+  back during a longer wait.
 - Several texts: on the new page Texts, type as many as you like for your chat and for the alert. One of them is picked each
   time, never the same one twice in a row. There are lists for a sound that viewers choose, a random one and a rare one,
   and you choose which of those are said in chat. What you had typed before stays.
@@ -23,6 +26,9 @@ What's new in the Sound effects plugin for Music Player, newest first.
 - Bits can't be given back, so a sound that's paid with Bits always gets a place in the line, at the front if you like, and Stop
   asks first. The Power-ups are paused when the sounds have no output, during “Starting soon…” and “Break…”, and while you
   aren't streaming.
+- A reward for channel points can get more expensive each time it's used: by a number of points or a percentage, up to the most you
+  choose. It goes back with a new stream, or some minutes after the last use. It's in the sound's own window, tab Viewers, and on the
+  page Channel points. If the points go back, the price doesn't go up. Never for Bits. With Stream helper it's the same setting as there.
 - Change the description of a reward, what viewers read on Twitch: under each reward on the page Channel points, or in the
   sound's own window. If Twitch's AutoMod doesn't accept it, the page says so.
 - The alert shows how many Bits it was, can have its own variation for them, and {bits} works in every text.

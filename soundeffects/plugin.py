@@ -5,6 +5,7 @@
     line.py       what plays and what's waiting, and the music meanwhile
     channel.py    on Twitch: rewards for channel points, and commands in chat
     bits.py       and Power-ups, for Bits. shelf.py is what rewards and Power-ups have in common
+    rising.py     rewards that cost more each time
     alert.py      the alert on stream, with the OBS overlay plugin
     texts.py      what is said in chat and in the alert
     window.py     the tool in the Tools panel: a tile for each sound
@@ -32,6 +33,8 @@ DEFAULTS = {
     "volume": 0.8,          # of all sounds
     "music": "40",          # while a sound plays: its volume in %, "same" or "pause"
     "more": "turn",         # a new one while one plays: "turn" (it waits), "together" or "replace"
+    "gap_you": 0,           # with "turn": seconds of silence before a sound that the user plays,
+    "gap_viewers": 0,       # and before one from Twitch: rewards, Bits, commands, and what Stream helper plays
     "most": 10,             # that can wait
     "longest": 15,          # seconds, 0: no limit
     "break": True,          # stop the sounds when a break begins
@@ -43,6 +46,8 @@ DEFAULTS = {
     "say_chosen": False,    # say something in chat when one plays that a viewer chose,
     "say_rolled": True,     # a random one,
     "say_rare": True,       # or a rare one. "texts" has what's said, see texts.py
+    "rising": None,         # those that get more expensive, see rising.py. None: never looked at yet
+    "live_at": 0,           # when we last saw that the stream was on
     "powerups": [],         # for Bits, see bits.py
     "linked": {},           # those made on Twitch itself: {Twitch's id: what it plays}
     "bits_first": True,     # they go first in the line

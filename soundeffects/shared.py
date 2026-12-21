@@ -126,11 +126,12 @@ class Player:
         """Their names."""
         return [group["name"] for group in self.plugin.sounds.groups]
 
-    def play(self, what="all", who=""):
+    def play(self, what="all", who="", alert=False):
         """what: "all" (a random one), "group:" and its name (a random one of that group) or "sound:" and its id. who: the
-        viewer. It waits for its turn as the user chose. There's no alert: that's for the other plugin. Returns the name of
+        viewer. It waits for its turn as the user chose; with alert (it belongs to something on
+        screen) without the silence before it. There's no alert: that's for the other plugin. Returns the name of
         the sound, or "" if nothing plays."""
         kind, _, name = what.partition(":")
         sounds, rolled = self.plugin.sounds, kind != "sound"
         sound = sounds.pick(name if kind == "group" else None) if rolled else sounds.get(name)
-        return sound["name"] if sound is not None and self.plugin.line.play(sound, who, "plugin", rolled) else ""
+        return sound["name"] if sound is not None and self.plugin.line.play(sound, who, "alert" if alert else "plugin", rolled) else ""

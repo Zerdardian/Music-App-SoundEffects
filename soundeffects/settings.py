@@ -12,6 +12,7 @@ from .alert import ANY
 from .channel import command
 from .output import RATE, devices
 from .shelf import LONGEST_NAME
+from .rising import RiseWindow, short
 from .slider import Slider
 from .textbox import TextBox
 from .texts import ALERT as IN_ALERT
@@ -27,6 +28,7 @@ SAME = "The same as the music"
 MUSIC = {"same": "Stays as it is", "70": "Goes a little softer, to 70%", "40": "Goes softer, to 40%",
          "15": "Goes very soft, to 15%", "pause": "Pauses"}
 MORE = {"turn": "Waits for its turn", "together": "Plays at the same time", "replace": "Stops the one that plays"}
+GAPS = (0, 1, 2, 3, 5, 10, 15, 20, 30, 60, 120, 300)
 MOST = {n: str(n) for n in (3, 5, 10, 20, 50)}
 LONGEST = {5: "5 seconds", 10: "10 seconds", 15: "15 seconds", 30: "30 seconds", 60: "1 minute", 0: "No limit"}
 COOLDOWNS = (0, 10, 30, 60, 120, 300, 600, 1800, 3600)
@@ -117,6 +119,7 @@ class SettingsPages:
             box.selection_clear()
             self.refresh()
         box.bind("<<ComboboxSelected>>", chosen)
+        return box
 
     def _tick(self, page, setting, text, left=0):
         var = tk.BooleanVar(self.win, self.plugin.settings[setting])
@@ -165,6 +168,11 @@ class SettingsPages:
         self._choice(page, "music", "While a sound plays", MUSIC)
         self._head(page, "MORE THAN ONE")
         self._choice(page, "more", "A new one while a sound plays", MORE)
+        gaps = {seconds: waiting(seconds).replace("None", "No wait").replace("1 seconds", "1 second") for seconds in GAPS}
+        self.gaps = [self._choice(page, "gap_you", "Wait between sounds that I play", gaps),
+                     self._choice(page, "gap_viewers", "Wait between sounds from Twitch", gaps)]
+        self._note(page, "How long it's quiet after a sound, before the next one that waits for its turn. Twitch: channel points, Bits, "
+                         "commands, and what Stream helper plays. One that you play can go first meanwhile.").pack_configure(pady=(0, 10))
         self._choice(page, "most", "Most sounds that can wait", MOST)
         self._choice(page, "longest", "Longest sound (longer ones fade out)", LONGEST)
         self._head(page, "YOUR SOUNDS")
@@ -563,6 +571,8 @@ class SettingsPages:
             "Off. Turn one on below." if on else "This needs the Twitch plugin: turn it on in Settings › Plugins."
             if channel.twitch is None else "The Twitch plugin isn't connected to your chat now.",
             foreground=self.colors["ACCENT" if on and channel.commands() else "FG"])
+        for box in self.gaps:
+            box.state(["!disabled" if self.plugin.settings["more"] == "turn" else "disabled"])
         self.rewards.refresh()
         need, text = channel.bits.status()
         self.bits_status.configure(text=text, foreground=self.colors["ACCENT" if text.startswith("●") else "FG"])
@@ -689,8 +699,12 @@ class RewardRow:
             widget.bind("<MouseWheel>", shown.wheel)
         self.about = None
         if "prompt" in reward:                  # (Power-ups have none)
-            self.about = page.entry(self.frame, 10)
-            self.about.pack(fill="x", padx=(26, 30), pady=(4, 6), ipady=3)
+            line = ttk.Frame(self.frame)
+            line.pack(fill="x", padx=(26, 30), pady=(4, 6))
+            self.rise = ttk.Button(line, takefocus=0, command=self._rises)
+            self.rise.pack(side="right", padx=(6, 0))
+            self.about = page.entry(line, 10)
+            self.about.pack(side="left", fill="x", expand=True, ipady=3)
             self.about.bind("<MouseWheel>", shown.wheel)
         for entry in filter(None, (self.title, self.cost, self.about)):
             for event in ("<Return>", "<FocusOut>"):
@@ -706,8 +720,11 @@ class RewardRow:
         reward = self.reward = self.shelf.get(self.reward["id"])
         self.on.set(reward["on"])
         focus = self.page.win.focus_get()
-        texts = [(self.title, reward["title"]), (self.cost, str(reward["cost"]))]
+        texts = [(self.title, reward["title"]), (self.cost, str(self._normal()))]
         if self.about is not None:
+            rising = self.shelf.rising
+            self.rise.configure(text="Same price each time" if not rising.of(reward) else short(rising.of(reward)) + (
+                f" (now {reward['cost']})" if rising.is_up(reward) else ""))
             texts.append((self.about, self.shelf.about(reward)))
         for entry, value in texts:
             if entry is not focus and entry.get() != value:
@@ -720,6 +737,22 @@ class RewardRow:
         self.times = sorted({*PER_STREAM, reward["most"]})
         self.most.configure(values=[times(n) for n in self.times])
         self.most.current(self.times.index(reward["most"]))
+
+    def _normal(self):
+        """Its price when nobody used it yet."""
+        return self.shelf.rising.normal(self.reward) if self.about is not None else self.reward["cost"]
+
+    def _rises(self):
+        self.keep()
+        rising, reward = self.shelf.rising, self.reward
+
+        def done(rise):
+            now = self.shelf.get(reward["id"])
+            if now is not None:
+                self.shelf.change(now, cost=rising.choose(now, rising.normal(now), rise))
+                self.plugin.rewards_changed()
+        self.rise_window = RiseWindow(self.plugin, self.page.win, self._normal(), rising.of(reward), done,
+                                      reward["cost"] if rising.is_up(reward) else None)
 
     def _fill_plays(self):
         sounds, channel, now = self.plugin.sounds, self.shelf, self.reward["plays"]
@@ -741,7 +774,7 @@ class RewardRow:
         title = " ".join(self.title.get().split())[:LONGEST_NAME] or reward["title"]
         if title != reward["title"]:
             title = channel.free_title(title, reward["id"])
-        cost = channel.price(self.cost.get()) or reward["cost"]
+        cost = channel.price(self.cost.get()) or self._normal()
         for entry, value in ((self.title, title), (self.cost, str(cost))):
             if entry.get() != value:
                 entry.delete(0, "end")
@@ -749,6 +782,14 @@ class RewardRow:
         more = {}
         if self.about is not None:
             more["prompt"] = channel.typed_about(reward, self.about.get())
+        if self.about is not None:
+            rise = channel.rising.of(reward)
+            if cost != self._normal():
+                if rise and rise["top"] and rise["top"] <= cost:
+                    rise = {**rise, "top": 0}           # (it would never go up)
+                cost = channel.rising.choose(reward, cost, rise)
+            else:
+                cost = reward["cost"]
         channel.change(reward, title=title, cost=cost, **more)
         if more and self.about.get() != channel.about(self.reward):
             self.about.delete(0, "end")
