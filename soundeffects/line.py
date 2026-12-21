@@ -67,6 +67,17 @@ class Line:
         self.stop_unpaid()
         return self._start(Item(sound, source="listen"), 0)
 
+    def listen_to(self, data):
+        """The same, for a part of a file that isn't a sound yet (see cutter.py)."""
+        self.stop_unpaid()
+        self._quieter()
+        voice = self._plugin.output.play(data, 1.0, 0, self._plugin.settings["output"] or self._api.output, self._api.output)
+        sound = {"id": "", "name": ""}
+        self.now.append(Playing(sound, voice, "", 0, Item(sound, source="listen")))
+        self._tick()
+        self._changed()
+        return voice
+
     @property
     def paid(self):
         """How many that a viewer paid for with Bits still have to be heard."""

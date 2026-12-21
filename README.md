@@ -4,6 +4,8 @@ A plugin for [Music Player](https://github.com/Zerdardian/Music-App): your own s
 your stream can play them too.
 
 - Sounds in groups, each with its own volume, the part of it that plays, and how often it's picked at random.
+- Take a sound out of a longer file: a video, a recording, or a song in the player. This needs [ffmpeg](https://ffmpeg.org), a free
+  program.
 - An output of their own if you like, such as a channel in Wave Link. The music goes softer meanwhile.
 - **Channel points and chat commands** on Twitch: a random sound, or one sound. If it can't be played, viewers get their points back.
 - **Bits**, if your channel has Twitch's Custom Power-ups. Bits can't be given back, so these sounds always get a place in the line.

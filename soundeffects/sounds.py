@@ -178,11 +178,11 @@ class Sounds:
                 if os.path.isfile(mine) and os.path.getsize(mine) == os.path.getsize(path) and \
                         filecmp.cmp(mine, path, shallow=False):
                     return None
-            if self._seconds(path) > LONGEST:
-                raise SoundError(f"it's longer than {LONGEST // 60} minutes")
+            if self.seconds(path) > LONGEST:
+                raise SoundError(f"it's longer than {LONGEST // 60} minutes: take a part of it with “From a longer file…”")
             data = read(path)
             if len(data) > LONGEST * RATE:
-                raise SoundError(f"it's longer than {LONGEST // 60} minutes")
+                raise SoundError(f"it's longer than {LONGEST // 60} minutes: take a part of it with “From a longer file…”")
             sid = uuid.uuid4().hex[:12]
             file = f"sound-{sid}{os.path.splitext(path)[1].lower()}"
             shutil.copyfile(path, os.path.join(self._folder, file))
@@ -195,7 +195,7 @@ class Sounds:
         return sound
 
     @staticmethod
-    def _seconds(path):
+    def seconds(path):
         """How long it is, without reading all of it; 0 if that isn't known."""
         try:
             import mutagen

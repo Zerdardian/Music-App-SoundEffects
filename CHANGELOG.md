@@ -2,7 +2,11 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
-**1.1.0** (2026-12-20)
+**1.1.0** (2026-12-21)
+- A sound from a longer file: choose the part you want from a video, a long recording or a song in the player, listen to it, give it
+  a name and add it. You can take more than one from the same file. “From a longer file…” is next to “Add sounds…”, and dropping a
+  long file or a video on your sounds opens it too. For a song there's also “Make a sound effect…” when you right-click it. The
+  file itself isn't changed. This needs ffmpeg, a free program; without it, the window says how to get it.
 - Several texts: on the new page Texts, type as many as you like for your chat and for the alert. One of them is picked each
   time, never the same one twice in a row. There are lists for a sound that viewers choose, a random one and a rare one,
   and you choose which of those are said in chat. What you had typed before stays.

@@ -15,6 +15,7 @@
 """
 
 from .alert import Alert
+from .cutter import Cutter
 from .channel import Channel
 from .line import Line
 from .output import RATE, Output
@@ -175,6 +176,12 @@ class SoundEffects:
         return {}
 
     # ------------------------------------------------------------ windows
+    def cut_song(self, paths):
+        """“Make a sound effect…” in the menu of a song."""
+        song = self.api.song(paths[0])
+        if song is not None:
+            Cutter(self, path=song["path"], song=song)
+
     def make_tool(self, host):
         self.window = SoundsWindow(self, host)
         return self.window
@@ -199,6 +206,7 @@ def activate(api):
     api.add_tool("Sound effects", _plugin.make_tool)
     api.add_settings(PAGES, _plugin.make_pages)
     api.add_remote(_plugin.remote_read, _plugin.remote_act, _plugin.remote_state)
+    api.add_song_menu_item("Make a sound effect…", _plugin.cut_song, when=lambda paths: len(paths) == 1)
     api.on("output_changing", _plugin.output.let_go)
     api.share("player", Player(_plugin))
 

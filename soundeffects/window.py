@@ -1,11 +1,14 @@
 """The tool in the player's Tools panel: a tile for each sound, and their groups."""
 
+import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+from . import media
+from .cutter import Cutter
 from .editor import SoundEditor
 from .slider import Slider
-from .sounds import COLORS, EXTENSIONS, SoundError, files_in
+from .sounds import COLORS, EXTENSIONS, LONGEST, SoundError, Sounds, files_in
 
 TILE, HIGH, GAP = 168, 88, 8        # the least width of a tile, its height, and the space between two
 DRAG = 8                            # pixels before a click becomes dragging
@@ -33,13 +36,21 @@ class SoundsWindow:
         top = ttk.Frame(win)
         top.pack(fill="x")
         ttk.Button(top, text="Add sounds…", style="Accent.TButton", takefocus=0, command=self._choose).pack(side="left")
+        self.longer = ttk.Button(top, text="From a longer file…", takefocus=0, command=self.cut)
+        self.longer.pack(side="left", padx=(6, 0))
         ttk.Button(top, text="⚄  Random", takefocus=0, command=self._random).pack(side="left", padx=6)
         ttk.Button(top, text="■  Stop", takefocus=0, command=self._stop).pack(side="left")
         self.volume = Slider(top, self.api, 1, plugin.settings["volume"], self._volume, plugin.save)
         self.volume.pack(side="right")
         self.volume_label = ttk.Label(top, text="Volume", style="Muted.TLabel")
-        top.bind("<Configure>", lambda e: self.volume_label.pack(side="right", padx=(8, 4)) if e.width >= 500 else
-                 self.volume_label.pack_forget())
+
+        def fits(event):
+            self.longer.configure(text="From a longer file…" if event.width >= 580 else "✂…", width=0 if event.width >= 580 else 4)
+            if 500 <= event.width < 580 or event.width >= 650:
+                self.volume_label.pack(side="right", padx=(8, 4))
+            else:
+                self.volume_label.pack_forget()
+        top.bind("<Configure>", fits)
 
         row = ttk.Frame(win)
         row.pack(fill="x", pady=(10, 0))
@@ -429,8 +440,25 @@ class SoundsWindow:
         if paths:
             self.drop_files(list(paths))
 
+    def cut(self, path=None):
+        """Take a sound out of a longer file."""
+        return Cutter(self.plugin, self.group, path)
+
+    @staticmethod
+    def _is_long(path):
+        """Is it a video, or longer than a sound may be?"""
+        kind = os.path.splitext(path)[1].lower()
+        return os.path.isfile(path) and (kind in media.VIDEO or kind in media.AUDIO and (
+            kind not in EXTENSIONS or Sounds.seconds(path) > LONGEST))
+
     def drop_files(self, paths):
-        """Add these files, and what's in these folders."""
+        """Add these files, and what's in these folders. For a longer one, the window opens where a part of it is chosen."""
+        longer = next((path for path in paths if self._is_long(path)), None)
+        if longer:
+            paths = [path for path in paths if path != longer]
+            self.api.after(1, lambda: self.cut(longer))
+            if not paths:
+                return
         files = files_in(paths)
         if not files:
             self.status.configure(text="No sounds in there: it has to be " + ", ".join(e[1:] for e in EXTENSIONS))
