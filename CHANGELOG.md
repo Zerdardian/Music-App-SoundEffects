@@ -2,6 +2,14 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.2.0** (2026-12-24)
+- A plugin for the Stream Deck of its own, “Sound effects”, next to the music keys of Music Player. Settings › Sound installs it (and
+  updates it: it comes with Sound effects). Keys: Sound Effect (one sound or a random one; “Press again” while it plays: stop it, play
+  it again or one more; and a volume of its own), Stop Sounds, Sound Volume (up, down or mute), Viewer Sounds On/Off (pauses your
+  viewers' rewards, Power-ups and commands, also on Twitch), Again (the last sound once more) and Music While a Sound Plays.
+- Dials for the Stream Deck +: the volume of the sounds (press: stop them), and a soundboard (turn through your sounds, all or one
+  group; press to play; it shows what plays).
+
 **1.1.0** (2026-12-21)
 - A sound from a longer file: choose the part you want from a video, a long recording or a song in the player, listen to it, give it
   a name and add it. You can take more than one from the same file. “From a longer file…” is next to “Add sounds…”, and dropping a

@@ -18,6 +18,7 @@ class Item(NamedTuple):
     rolled: bool = False        # was it picked at random?
     answer: Optional[Callable] = None       # answer(""): it plays; answer(why): it doesn't: full, broken or stopped
     bits: int = 0               # what the viewer paid: there's always a place for it
+    gain: float = 1.0           # softer than the sound is (a key of the Stream Deck)
 
 
 class Playing(NamedTuple):
@@ -47,9 +48,9 @@ class Line:
     def busy(self):
         return bool(self.now or self.waiting or self._rolling)
 
-    def play(self, sound, who="", source="you", rolled=False, answer=None, bits=0):
+    def play(self, sound, who="", source="you", rolled=False, answer=None, bits=0, gain=1.0):
         """Returns "playing", "waiting" or "" (the line is full, or it can't be played)."""
-        item, choice = Item(sound, who, source, rolled, answer, bits), self._plugin.settings["more"]
+        item, choice = Item(sound, who, source, rolled, answer, bits, gain), self._plugin.settings["more"]
         if choice == "replace" and not self.paid:
             self.stop()
         elif self._rolling or self.now and (choice != "together" or len(self.now) >= TOGETHER) or not self.now and (
@@ -135,6 +136,22 @@ class Line:
             self._answer(item, "stopped")
         self._changed()
 
+    def stop_sound(self, sid):
+        """One sound, where it plays and where it waits; not what was paid for."""
+        gone = [item for item in self.waiting if item.sound["id"] == sid and not item.bits]
+        self.waiting = [item for item in self.waiting if item not in gone]
+        if self._rolling and self._rolling[0].sound["id"] == sid and not self._rolling[0].bits:
+            gone.append(self._rolling[0])
+            self._plugin.alert.end(self._rolling[1])
+            self._rolling = None
+        for playing in self.now:
+            if playing.sound["id"] == sid and not (playing.item is not None and playing.item.bits):
+                self._plugin.alert.end(playing.alert)
+                playing.voice.stop()
+        for item in gone:
+            self._answer(item, "stopped")
+        self._changed()
+
     def forget(self, sound):
         """It's taken away: don't play it any more."""
         gone = [item for item in self.waiting if item.sound is sound]
@@ -192,7 +209,9 @@ class Line:
             return None
         device = settings["output"] or self._api.output
         self._quieter()
-        voice = plugin.output.play(data, gain, settings["longest"], device, self._api.output)
+        voice = plugin.output.play(data, gain * item.gain, settings["longest"], device, self._api.output)
+        if item.source != "listen":
+            plugin.last_played = sound["id"]
         self.now.append(Playing(sound, voice, item.who, alert, item))
         if item.answer is not None or item.source != "listen":
             self._unsure.append((voice, item))

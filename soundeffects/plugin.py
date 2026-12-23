@@ -17,6 +17,7 @@
 
 from .alert import Alert
 from .cutter import Cutter
+from .deck import Deck
 from .channel import Channel
 from .line import Line
 from .output import RATE, Output
@@ -38,6 +39,8 @@ DEFAULTS = {
     "most": 10,             # that can wait
     "longest": 15,          # seconds, 0: no limit
     "break": True,          # stop the sounds when a break begins
+    "viewers_off": False,   # the viewers' rewards, Power-ups and commands are paused (a key of the Stream Deck)
+    "unmute": None,         # the volume from before it was muted on the Stream Deck
     # On Twitch, see channel.py
     "rewards": [],
     "points_live": True,    # pause the rewards while not streaming
@@ -83,7 +86,7 @@ class SoundEffects:
     def __init__(self, api):
         self.api = api
         self.window = self.page = self.channel = None
-        self._number, self._known = 0, None     # goes up when the list of sounds is different, for the Stream Deck
+        self.last_played = ""          # the id of the last sound that started (the key “Again”)
         self.settings = {**DEFAULTS, "sounds": [], "groups": [], "rewards": [], "powerups": [], "linked": {}, **api.load_settings({})}
         carry_over(self.settings)
         self.texts = Texts(self)
@@ -93,6 +96,7 @@ class SoundEffects:
         self.alert = Alert(self)
         self.line = Line(self)
         self.channel = Channel(self)
+        self.deck = Deck(self)
 
     def save(self):
         self.api.save_settings(self.settings)
@@ -136,49 +140,13 @@ class SoundEffects:
 
     # ------------------------------------------------------------ the Stream Deck
     def remote_read(self, params):
-        """What a key can play."""
-        return {"sounds": [{"id": s["id"], "name": s["name"], "color": self.sounds.color(s) or ""} for s in self.sounds.all],
-                "groups": [{"name": g["name"], "color": g["color"]} for g in self.sounds.groups]}
+        return self.deck.read(params)
 
     def remote_state(self):
-        known = [(s["id"], s["name"], s["group"]) for s in self.sounds.all] + [(g["name"], g["color"]) for g in self.sounds.groups]
-        if known != self._known:
-            self._known = known
-            self._number += 1
-        return {"list": self._number, "playing": [n.sound["id"] for n in self.line.now], "waiting": len(self.line.waiting),
-                "busy": self.line.busy, "volume": round(self.settings["volume"] * 100)}
+        return self.deck.state()
 
     def remote_act(self, params):
-        do = params.get("do", "")
-        if do == "stop":            # (what was paid for and still waits, stays)
-            if any(item.bits for item in self.line.waiting):
-                self.line.stop_unpaid()
-                for playing in self.line.now:
-                    playing.voice.stop()
-            else:
-                self.line.stop()
-        elif do == "volume":
-            try:
-                volume = float(params["set"]) if "set" in params else self.settings["volume"] * 100 + float(params["change"])
-            except (KeyError, ValueError):
-                return {"ok": False, "error": "volume: set or change"}
-            self.change(volume=max(0, min(100, round(volume))) / 100)
-            if self.page is not None:
-                self.page.show_volume()
-        elif do == "play":
-            kind, _, what = params.get("what", "all").partition(":")
-            if kind == "sound":
-                sound = self.sounds.get(what)
-                if sound is None:
-                    return {"ok": False, "error": "that sound is gone"}
-                played = self.line.play(sound)
-            else:
-                played = self.play_random(what if kind == "group" else None)
-            if not played:
-                return {"ok": False, "error": "it can't be played"}
-        else:
-            return {"ok": False, "error": "do: play, stop or volume"}
-        return {}
+        return self.deck.act(params)
 
     # ------------------------------------------------------------ windows
     def cut_song(self, paths):

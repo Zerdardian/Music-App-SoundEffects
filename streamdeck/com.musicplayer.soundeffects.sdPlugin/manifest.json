@@ -1,0 +1,161 @@
+{
+  "SDKVersion": 2,
+  "UUID": "com.musicplayer.soundeffects",
+  "Name": "Sound effects",
+  "Version": "1.0.0.0",
+  "Author": "Music Player",
+  "Description": "Keys and dials for your sound effects, with the plugin Sound effects of the Music Player app: play a sound or a random one, stop them, their volume, your viewers' sounds on or off, and a soundboard dial. Needs the app to be running with Settings › Allow Stream Deck control turned on.",
+  "Icon": "imgs/plugin-icon",
+  "Category": "Sound effects",
+  "CategoryIcon": "imgs/category-icon",
+  "CodePath": "plugin/index.html",
+  "PropertyInspectorPath": "pi/index.html",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.4"
+  },
+  "Actions": [
+    {
+      "UUID": "com.musicplayer.soundeffects.sound",
+      "Name": "Sound Effect",
+      "Tooltip": "Plays one of your sounds, or a random one from a group. Lights up while it plays.",
+      "Icon": "imgs/action-sound",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key-sound",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.musicplayer.soundeffects.stop",
+      "Name": "Stop Sounds",
+      "Tooltip": "Stops the sounds that play or wait. Viewers whose sound still waited get their points back.",
+      "Icon": "imgs/action-stop",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key-stop",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.musicplayer.soundeffects.volume",
+      "Name": "Sound Volume",
+      "Tooltip": "Volume up, down or mute, for the sounds only (choose in the settings). Hold to keep going.",
+      "Icon": "imgs/action-volume",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key-volume",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.musicplayer.soundeffects.viewers",
+      "Name": "Viewer Sounds On/Off",
+      "Tooltip": "Pauses the sound rewards, Power-ups and commands of your viewers, and opens them again.",
+      "Icon": "imgs/action-viewers",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key-viewers",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.musicplayer.soundeffects.again",
+      "Name": "Again",
+      "Tooltip": "Plays the last sound once more.",
+      "Icon": "imgs/action-again",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key-again",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.musicplayer.soundeffects.music",
+      "Name": "Music While a Sound Plays",
+      "Tooltip": "Switches what the music does while a sound plays: softer, as it is, or paused.",
+      "Icon": "imgs/action-music",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key-music",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.musicplayer.soundeffects.volumedial",
+      "Name": "Sound Volume Dial",
+      "Tooltip": "Turn to change the volume of your sounds. Press or tap the screen to stop them.",
+      "Icon": "imgs/action-volumedial",
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "$B1",
+        "TriggerDescription": {
+          "Rotate": "Volume of the sounds",
+          "Push": "Stop the sounds",
+          "Touch": "Stop the sounds"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/key-volumedial",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "UUID": "com.musicplayer.soundeffects.boarddial",
+      "Name": "Soundboard Dial",
+      "Tooltip": "Turn through your sounds (all, or one group). Press or tap: play it. Hold the screen: stop everything.",
+      "Icon": "imgs/action-boarddial",
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/strip.json",
+        "TriggerDescription": {
+          "Rotate": "Choose a sound",
+          "Push": "Play it",
+          "Touch": "Play it",
+          "LongTouch": "Stop everything"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/key-boarddial",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ]
+}

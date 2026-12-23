@@ -17,6 +17,9 @@ def make():
         for name in sorted(os.listdir(PLUGIN)):
             if name.endswith((".py", ".json")):
                 z.write(os.path.join(PLUGIN, name), f"soundeffects/{name}")
+        for name in sorted(os.listdir(os.path.join(PLUGIN, "streamdeck"))):     # the plugin for the Stream Deck (streamdeck/pack.py)
+            if name.endswith(".streamDeckPlugin"):
+                z.write(os.path.join(PLUGIN, "streamdeck", name), f"soundeffects/streamdeck/{name}")
         z.write(os.path.join(HERE, "LICENSE"), "soundeffects/LICENSE")
     return path
 

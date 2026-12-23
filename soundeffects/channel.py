@@ -65,6 +65,8 @@ class Channel(Shelf):
     def why_paused(self):
         """Why viewers can't use the rewards now, or ""."""
         settings = self.plugin.settings
+        if settings["viewers_off"]:
+            return "you turned the viewers' sounds off (Stream Deck)"
         if settings["points_live"] and (self.twitch is None or not self.twitch.live):
             return "you aren't streaming"
         if settings["points_break"] and self.api.starting_soon is not None:
@@ -209,7 +211,7 @@ class Channel(Shelf):
         settings, sounds, mod = self.plugin.settings, self.plugin.sounds, message["mod"]
         who, word, rule = settings["chat_who"], word.casefold(), message.get("rule")     # (a rule: see managed())
         may = rule["may"] if rule else mod or who not in ROLES or bool(message["roles"] & ROLES[who])
-        if not may or not mod and message["blocked"] and settings["points_blocked"]:
+        if not may or not mod and message["blocked"] and settings["points_blocked"] or settings["viewers_off"]:
             return
         now, viewer = time.monotonic(), (word, message["user_id"] if rule["each"] else "") if rule else message["user_id"]
         if not mod and now - self._answered.get(viewer, -1e9) < (rule["wait"] if rule else settings["chat_wait"]):

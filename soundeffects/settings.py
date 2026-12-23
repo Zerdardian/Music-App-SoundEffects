@@ -8,6 +8,7 @@ from tkinter import messagebox, ttk
 
 import numpy as np
 
+from . import streamdeck
 from .alert import ANY
 from .channel import command
 from .output import RATE, devices
@@ -175,17 +176,65 @@ class SettingsPages:
                          "commands, and what Stream helper plays. One that you play can go first meanwhile.").pack_configure(pady=(0, 10))
         self._choice(page, "most", "Most sounds that can wait", MOST)
         self._choice(page, "longest", "Longest sound (longer ones fade out)", LONGEST)
-        self._head(page, "YOUR SOUNDS")
-        self._tick(page, "break", "Stop the sounds when I start a “Break…”")
-        self._note(page, "On a Stream Deck: the keys “Sound Effect” and “Stop Sounds”, and a Volume Dial can be for the sounds.",
-                   top=4)
-        row = ttk.Frame(page)
+        bottom = ttk.Frame(page)            # (two columns: the page doesn't scroll)
+        bottom.pack(fill="x")
+        left, right = ttk.Frame(bottom), ttk.Frame(bottom)
+        left.pack(side="left", anchor="n")
+        right.pack(side="left", anchor="n", fill="x", expand=True, padx=(28, 0))
+        self._head(left, "YOUR SOUNDS")
+        self._tick(left, "break", "Stop the sounds when I start a “Break…”")
+        row = ttk.Frame(left)
         row.pack(fill="x", pady=(12, 0))
         ttk.Button(row, text="Open my sounds", style="Accent.TButton", command=self._open).pack(side="left")
         ttk.Button(row, text="Open their folder", command=lambda: os.startfile(plugin.api.data_dir)).pack(
             side="left", padx=8)
+        self._head(right, "STREAM DECK")
+        row = ttk.Frame(right)
+        row.pack(fill="x")
+        self.deck_btn = ttk.Button(row, style="Accent.TButton", takefocus=0, command=self._install_deck)
+        self.deck_text = ttk.Label(row, wraplength=190, justify="left")
+        self.deck_text.pack(side="left")
+        ttk.Label(right, text="Keys and dials for your sounds. They come with Sound effects.", style="Muted.TLabel",
+                  wraplength=290, justify="left").pack(anchor="w", pady=(6, 0))
+        self._deck_opened = False
+        self._update_deck()
         self._fill_outputs()
         self._show_where()
+
+    def _update_deck(self):
+        """Runs while Settings is open: the plugin in the Stream Deck app, and the one that comes with Sound effects."""
+        if not self.deck_text.winfo_exists():
+            return
+        here, new = streamdeck.installed(), streamdeck.included()
+        can = new is not None and (here is None or here < new)
+        if here is None:
+            text = "The plugin for the Stream Deck isn't installed."
+        elif can:
+            text = f"Version {streamdeck.show(here)} is installed; {streamdeck.show(new)} is ready."
+        else:
+            text = f"✓ Installed: {streamdeck.show(here)}, up to date."
+        if new is None:
+            text += " Its file is missing: download Sound effects again."
+        elif can and not streamdeck.has_app():
+            can, text = False, "To use a Stream Deck, install Elgato's Stream Deck app first."
+        elif can and self._deck_opened:
+            text = "The Stream Deck app takes it from here." + (" Your keys stay as they are." if here else "")
+        if not can:
+            self._deck_opened = False
+        self.deck_text.configure(text=text)
+        self.deck_btn.configure(text="Install" if here is None else "Update")
+        if can:
+            self.deck_btn.pack(side="right", before=self.deck_text)
+        else:
+            self.deck_btn.pack_forget()
+        self.win.after(1000, self._update_deck)
+
+    def _install_deck(self):
+        try:
+            streamdeck.install()
+            self._deck_opened = True
+        except OSError as exc:
+            messagebox.showerror("Can't open the plugin", str(exc), parent=self.win)
 
     def _fill_outputs(self):
         now = self.plugin.settings["output"]

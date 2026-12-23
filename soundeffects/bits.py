@@ -72,6 +72,8 @@ class Bits(Shelf):
     def why_paused(self):
         """Why viewers can't use them now, or ""."""
         settings = self.plugin.settings
+        if settings["viewers_off"]:
+            return "you turned the viewers' sounds off (Stream Deck)"
         if settings["bits_live"] and (self.channel.twitch is None or not self.channel.twitch.live):
             return "you aren't streaming"
         if settings["bits_break"] and self.api.starting_soon is not None:
