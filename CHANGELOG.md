@@ -23,6 +23,8 @@ What's new in the Sound effects plugin for Music Player, newest first.
   them as pads, small pads or a list. Only My order can be dragged; the others only change what you see. It's the same in every
   group and stays as you leave it. (Newest and most played count from now on.)
 - When the window is narrow, the groups are in a menu under the name of the group instead.
+- “％ Chances” (also in the menu of a group): how likely each sound is when a random one of a group plays, with what picks
+  from that group (rewards, Power-ups, the chat command). It follows your changes while it's open; double-click a sound to change it.
 - Fixed: with Sound effects in a window of its own, adding a video, a part of a longer file, or opening a sound's settings
   brought the player's main window up over it. Those windows now belong to the Sound effects window, and open over it.
 

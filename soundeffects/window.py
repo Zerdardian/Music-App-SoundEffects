@@ -9,6 +9,7 @@ from tkinter import filedialog, messagebox, simpledialog
 
 from . import media, video
 from .video import on_black
+from .chances import Chances
 from .cutter import Cutter
 from .editor import SoundEditor
 from .slider import Slider
@@ -74,6 +75,7 @@ class SoundsWindow:
         self._over = None               # the id under the mouse
         self._narrow = False
         self._side_rows = []
+        self.chances = None             # its window, while it's open
         win = self.win = host.frame
 
         # what plays, at the bottom
@@ -118,6 +120,9 @@ class SoundsWindow:
         self.random_button = tk.Button(top, font=("Segoe UI", 9), relief="flat", borderwidth=0, padx=10, pady=4, cursor="hand2",
                                        command=self._random)
         self.random_button.pack(side="left", padx=(8, 0))
+        self.chances_button = tk.Button(top, text="％  Chances", font=("Segoe UI", 9), relief="flat", borderwidth=0, padx=10, pady=4,
+                                        cursor="hand2", command=lambda: self.show_chances(self.group))
+        self.chances_button.pack(side="left", padx=(8, 0))
         self.sort_button = tk.Menubutton(top, font=("Segoe UI", 9), relief="flat", borderwidth=0, padx=10, pady=4, cursor="hand2")
         self.sort_menu = tk.Menu(self.sort_button, tearoff=False, postcommand=self._fill_sort_menu)
         self.sort_button.configure(menu=self.sort_menu)
@@ -192,6 +197,7 @@ class SoundsWindow:
                 self.side.pack(side="left", fill="y", before=self.main)
                 self.main.pack_configure(padx=(14, 0))
             self._fill_heading()
+        self.chances_button.configure(text="％" if event.width < 860 else "％  Chances")
         self.progress.pack_forget() if event.width < 760 else self.progress.pack(side="left", padx=10, after=self.now_label)
 
     def _paint(self):
@@ -208,7 +214,7 @@ class SoundsWindow:
             widget.configure(bg=bg, fg=muted)
         self.where.configure(bg=bg, fg=muted)
         self.title.configure(bg=bg, fg=fg)
-        for widget in (self.random_button, self.stop_button):
+        for widget in (self.random_button, self.chances_button, self.stop_button):
             widget.configure(bg=panel, fg=fg, activebackground=colors["TRACK_BG"], activeforeground=fg)
         self.add_button.configure(bg=colors["ACCENT"], fg=colors["ON_ACCENT"], activebackground=colors["ACCENT_ACTIVE"],
                                   activeforeground=colors["ON_ACCENT"])
@@ -231,6 +237,8 @@ class SoundsWindow:
         self._fill_side()
         self._fill_heading()
         self._draw()
+        if self.chances is not None and self.chances.win.winfo_exists():
+            self.chances.fill()
 
     def _is(self, sound, what):
         if what == "rare":
@@ -329,6 +337,13 @@ class SoundsWindow:
         menu._ticks = ticks
         menu.tk_popup(event.x_root, event.y_root)
 
+    def show_chances(self, group):
+        """How likely each sound is when a random one plays."""
+        if self.chances is not None and self.chances.win.winfo_exists():
+            self.chances.show(group)
+        else:
+            self.chances = Chances(self, group)
+
     def _filter(self, key):
         self.filters ^= {key}
         self.fill()
@@ -388,6 +403,7 @@ class SoundsWindow:
             self.plugin.save()
             self.fill()
         menu.add_command(label="Play a random one", command=lambda: self.plugin.play_random(name))
+        menu.add_command(label="Chances…", command=lambda: self.show_chances(name))
         menu.add_separator()
         menu.add_command(label="Rename…", command=rename)
         inside = tk.Menu(menu, tearoff=False)

@@ -191,6 +191,22 @@ class Sounds:
         self._last = sound["id"]
         return sound
 
+    def chances(self, group=None):
+        """{id: how likely pick() gives it, 0 to 1} for the sounds of a group, as pick() does it (leaving out that it doesn't
+        give the last one again)."""
+        sounds = [s for s in self.within(group) if s["often"] != "never"]
+        rare = [s for s in sounds if s["often"] == "rare"]
+        usual = [s for s in sounds if s["often"] != "rare"]
+        found = {s["id"]: 0.0 for s in self.within(group)}
+        if not usual:
+            found.update({s["id"]: 1 / len(rare) for s in rare})
+            return found
+        left = 1 - RARE if rare else 1
+        found.update({s["id"]: RARE / len(rare) for s in rare})
+        total = sum(OFTEN[s["often"]][1] for s in usual)
+        found.update({s["id"]: left * OFTEN[s["often"]][1] / total for s in usual})
+        return found
+
     @staticmethod
     def mixed(names):
         return random.sample(names, len(names))
