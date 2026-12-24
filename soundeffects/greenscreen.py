@@ -110,6 +110,11 @@ class GreenScreen:
         self._show_choices()
         self._start(0.0)
         win.deiconify()
+        # (The window of the sound keeps the clicks to itself: this one has them while it's open, and gives them back.)
+        before = editor.win.grab_current()
+        win.grab_set()
+        win.bind("<Destroy>", lambda e: e.widget is win and before is not None and before.winfo_exists() and before.grab_set(), add="+")
+        win.focus_set()
         self._tick()
 
     # ------------------------------------------------------------ the choices
