@@ -84,6 +84,16 @@ def files_in(paths):
     return found
 
 
+def in_group(sound, name):
+    """Is the sound in this group? Its own group (its colour and CSS) or one of the others it's also in ("also")."""
+    return sound.get("group", "") == name or name in sound.get("also", ())
+
+
+def groups_of(sound):
+    """All of its groups, its own first."""
+    return [g for g in [sound.get("group", ""), *sound.get("also", ())] if g]
+
+
 class Sounds:
     def __init__(self, plugin):
         self._plugin = plugin
@@ -106,7 +116,16 @@ class Sounds:
 
     def within(self, group):
         """The sounds of a group (None: all of them)."""
-        return [s for s in self.all if group is None or s["group"] == group]
+        return [s for s in self.all if group is None or in_group(s, group)]
+
+    def set_also(self, sound, names):
+        """The other groups it's in, as well as its own (only groups that are there; not its own one)."""
+        there = [g["name"] for g in self.groups]
+        also = [n for n in dict.fromkeys(names) if n in there and n != sound.get("group", "")]
+        if also:
+            sound["also"] = also
+        else:
+            sound.pop("also", None)
 
     def color(self, sound):
         return next((g["color"] for g in self.groups if g["name"] == sound.get("group", "")), None)
@@ -323,16 +342,25 @@ class Sounds:
             if group["name"] == old:
                 group["name"] = new
         for sound in self.within(old):
-            sound["group"] = new
+            if sound["group"] == old:
+                sound["group"] = new
+            if old in sound.get("also", ()):
+                sound["also"] = [new if n == old else n for n in sound["also"]]
         self._plugin.save()
         for shelf in self._plugin.channel.shelves:
             shelf.group_renamed(old, new)
         return True
 
     def remove_group(self, name):
-        """Its sounds stay, without a group."""
+        """Its sounds stay: in the other groups they're in (the first one becomes their own), or without a group."""
         for sound in self.within(name):
-            sound["group"] = ""
+            also = [n for n in sound.get("also", ()) if n != name]
+            if sound["group"] == name:
+                sound["group"] = also.pop(0) if also else ""
+            if also:
+                sound["also"] = also
+            else:
+                sound.pop("also", None)
         self._plugin.settings["groups"] = [g for g in self.groups if g["name"] != name]
         self._plugin.save()
         for shelf in self._plugin.channel.shelves:

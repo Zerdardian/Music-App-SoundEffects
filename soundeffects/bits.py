@@ -8,6 +8,7 @@ the sounds have no output, and the Power-ups are paused as soon as a sound can't
 """
 
 from .shelf import Shelf
+from .sounds import in_group
 from .texts import kind_of
 
 
@@ -88,7 +89,7 @@ class Bits(Shelf):
         kind, _, what = one["plays"].partition(":")
         sounds = self.plugin.sounds
         there = sounds.get(what) if kind == "sound" else any(
-            s["often"] != "never" and (kind == "all" or s["group"] == what) for s in sounds.all)
+            s["often"] != "never" and (kind == "all" or in_group(s, what)) for s in sounds.all)
         return bool(why) or not there
 
     def look_again(self):

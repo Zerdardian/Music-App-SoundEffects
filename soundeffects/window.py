@@ -185,7 +185,7 @@ class SoundsWindow:
 
         def remove():
             if not sounds.within(name) or messagebox.askyesno(
-                    "Remove a group", f"Remove the group “{name}”? Its sounds stay, without a group.", parent=self.win):
+                    "Remove a group", f"Remove the group “{name}”? Its sounds stay, in their other groups or without a group.", parent=self.win):
                 sounds.remove_group(name)
                 self.fill()
 
@@ -427,6 +427,16 @@ class SoundsWindow:
                 self._to_group(sound, sounds.add_group(name))
         inside.add_command(label="New group…", command=new)
         menu.add_cascade(label="Group", menu=inside)
+        also = tk.Menu(menu, tearoff=False)
+        ticks = []
+        for name in [g["name"] for g in sounds.groups if g["name"] != sound["group"]]:
+            tick = tk.BooleanVar(also, name in sound.get("also", ()))
+            ticks.append(tick)
+            also.add_checkbutton(label=name, variable=tick, command=lambda n=name, t=tick: self._also(sound, n, t.get()))
+        if not ticks:
+            also.add_command(label="(no other groups)", state="disabled")
+        menu.add_cascade(label="Also in", menu=also)
+        menu._ticks = ticks
         menu.add_separator()
         menu.add_command(label="Remove…", command=lambda: self.remove(sound, self.win))
         menu._var = var                 # (kept, or its tick is gone)
@@ -434,6 +444,14 @@ class SoundsWindow:
 
     def _to_group(self, sound, name):
         sound["group"] = name
+        self.plugin.sounds.set_also(sound, sound.get("also", ()))     # (not also in its own group)
+        self.plugin.save()
+        self.fill()
+
+    def _also(self, sound, name, on):
+        """In another group too, or not any more."""
+        also = [n for n in sound.get("also", ()) if n != name] + ([name] if on else [])
+        self.plugin.sounds.set_also(sound, also)
         self.plugin.save()
         self.fill()
 

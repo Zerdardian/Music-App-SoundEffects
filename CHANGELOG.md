@@ -11,6 +11,10 @@ What's new in the Sound effects plugin for Music Player, newest first.
   the old copy plays until the new one is made. The tile shows ⏳ meanwhile.
 - The tile on the soundboard and the Stream Deck key show the first picture without the green, on black.
 - A see-through video needs OBS overlay 1.10.0 (player 1.24.0); with an older one the video plays as it is, green and all.
+- A sound can be in more than one group: “Also in” in the window of a sound, or in the menu of its tile. Its own group gives it its
+  colour; in every group it's in, it shows when that group is chosen and can be picked at random (rewards, commands, the Stream Deck).
+  Removing its own group makes the next one its own.
+- Stream Deck plugin 1.1.1: a dial of a group also has the sounds that are in that group as well.
 
 **1.3.0** (2026-12-24)
 - Sounds with a video: add an MP4 (or another video), and choose “A sound with its video”. Its sound plays like every sound, and the

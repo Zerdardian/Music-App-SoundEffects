@@ -78,6 +78,14 @@ class SoundEditor:
                                   values=["No group"] + self.groups[1:])
         self.group.current(self.groups.index(sound["group"]) if sound["group"] in self.groups else 0)
         self.group.pack(side="right")
+        self.group.bind("<<ComboboxSelected>>", lambda e: (self.group.selection_clear(), self._show_also()))
+        self._also = list(sound.get("also", []))        # the other groups it's in, as in this window
+        c = self.colors
+        self.also = tk.Menubutton(self._row(page, "Also in"), width=30, anchor="w", relief="flat", bd=0, padx=9, pady=4, takefocus=0,
+                                  bg=c["BG"], fg=c["FG"], activebackground=c["PANEL"], activeforeground=c["FG"], disabledforeground=c["MUTED"],
+                                  highlightthickness=1, highlightbackground=c["TRACK_BG"], font=("Segoe UI", 9), cursor="hand2")
+        self.also.pack(side="right")
+        self._show_also()
         row = self._row(page, "Volume")
         self.percent = ttk.Label(row, style="Muted.TLabel", width=6, anchor="e")
         self.percent.pack(side="right")
@@ -365,6 +373,27 @@ class SoundEditor:
         self.box_words.configure(text=words, foreground=self.colors["MUTED"] if alert.box_open(box) else RED)
         self._show_key()
         self._draw_alert()
+
+    def _show_also(self):
+        """The other groups it's in: a list of ticks (not its own group)."""
+        own = self.groups[self.group.current()]
+        others = [name for name in self.groups[1:] if name != own]
+        self._also = [name for name in self._also if name in others]
+        menu = tk.Menu(self.also, tearoff=False)
+        self._also_ticks = []
+        for name in others:
+            tick = tk.BooleanVar(menu, name in self._also)
+            self._also_ticks.append(tick)
+            menu.add_checkbutton(label=name, variable=tick, command=lambda n=name, t=tick: self._tick_also(n, t.get()))
+        if not others:
+            menu.add_command(label="(no other groups)", state="disabled")
+        words = ", ".join(self._also) if self._also else "No other groups"
+        self.also.configure(menu=menu, text=(words if len(words) <= 32 else words[:31] + "…").ljust(34) + "▾",
+                            state="normal" if others else "disabled")
+
+    def _tick_also(self, name, on):
+        self._also = [n for n in self._also if n != name] + ([name] if on else [])
+        self._show_also()
 
     def _set_key(self):
         if self._video is None:
@@ -688,6 +717,7 @@ class SoundEditor:
                 sound[key] = value
             else:
                 sound.pop(key, None)
+        self.plugin.sounds.set_also(sound, self._also)
         if self._key and video.has(sound):
             sound["key"] = self._key
         else:

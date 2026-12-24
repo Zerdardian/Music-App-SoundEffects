@@ -239,7 +239,7 @@ function step(value, fallback) {
 // ------------------------------------------------------------ dials
 function boardItems(a) {
   const group = a.settings.group || "";
-  const list = sounds.all.filter((s) => !group || s.group === group);
+  const list = sounds.all.filter((s) => !group || (s.groups || [s.group]).includes(group));     // (a sound can be in more than one group)
   return a.settings.order === "az" ? [...list].sort((x, y) => x.name.localeCompare(y.name)) : list;
 }
 

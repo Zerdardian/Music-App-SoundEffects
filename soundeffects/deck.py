@@ -16,6 +16,7 @@ import os
 
 from . import video
 from .settings import MUSIC
+from .sounds import groups_of
 from .video import on_black
 
 ACTS = ("play", "stop", "stopone", "volume", "mute", "again", "viewers", "music")
@@ -31,7 +32,7 @@ class Deck:
     def state(self):
         plugin, line, settings = self.plugin, self.plugin.line, self.plugin.settings
         sounds = plugin.sounds
-        known = [(s["id"], s["name"], s["group"], video.still_of(s)) for s in sounds.all] + [(g["name"], g["color"]) for g in sounds.groups]
+        known = [(s["id"], s["name"], s["group"], s.get("also", []), video.still_of(s)) for s in sounds.all] + [(g["name"], g["color"]) for g in sounds.groups]
         if known != self._known:
             self._known = known
             self._number += 1
@@ -50,7 +51,7 @@ class Deck:
     # ------------------------------------------------------------ the lists
     def read(self, params):
         sounds = self.plugin.sounds
-        return {"sounds": [{"id": s["id"], "name": s["name"], "group": s["group"], "color": sounds.color(s) or "",
+        return {"sounds": [{"id": s["id"], "name": s["name"], "group": s["group"], "groups": groups_of(s), "color": sounds.color(s) or "",
                             "length": s.get("length", 0), "still": self._still(s)} for s in sounds.all],
                 "groups": [{"name": g["name"], "color": g["color"]} for g in sounds.groups]}
 
