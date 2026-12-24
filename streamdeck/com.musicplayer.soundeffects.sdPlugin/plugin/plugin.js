@@ -23,6 +23,53 @@ let pollTimer = null, polling = false;
 const sounds = { list: null, wanted: null, items: {}, all: [], groups: [] };   // of the plugin: "sound:id" / "group:name" -> { name, color }
 
 const fx = () => (state && state.plugins && state.plugins.soundeffects) || null;
+const stills = {};          // the first picture of a sound's video: id -> Image (see still())
+
+// The picture of a sound with a video, once it's loaded; null until then, or without one.
+function still(item) {
+  if (!item || !item.still) return null;
+  let image = stills[item.id];
+  if (!image || image.src !== item.still) {
+    image = stills[item.id] = new Image();
+    image.onload = () => { for (const context of actions.keys()) render(context); };
+    image.src = item.still;
+  }
+  return image.complete && image.naturalWidth ? image : null;
+}
+
+// A key with the picture of its video: the picture fills it, the name is over the bottom, a green frame while it plays.
+function drawStill(image, item, playing) {
+  const [c, g] = canvas(144);
+  const scale = Math.max(144 / image.naturalWidth, 144 / image.naturalHeight), w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+  g.drawImage(image, (144 - w) / 2, (144 - h) / 2, w, h);
+  const shade = g.createLinearGradient(0, 64, 0, 144);
+  shade.addColorStop(0, "rgba(0,0,0,0)");
+  shade.addColorStop(1, "rgba(0,0,0,.85)");
+  g.fillStyle = shade;
+  g.fillRect(0, 64, 144, 80);
+  g.fillStyle = item.color || DIM;
+  g.fillRect(0, 0, 8, 144);
+  let lines = [], size = 21;
+  for (; size >= 15; size -= 2) {
+    g.font = `600 ${size}px ${TEXT_FONT}`;
+    lines = wrap(g, item.name, 124, 2);
+    if (!lines.some((l) => l.endsWith("…"))) break;
+  }
+  g.fillStyle = FG;
+  g.shadowColor = "rgba(0,0,0,.9)";
+  g.shadowBlur = 4;
+  lines.forEach((line, i) => g.fillText(line, 76, 144 - 16 - (lines.length - 1 - i) * (size + 3)));
+  g.shadowBlur = 0;
+  if (playing) {
+    g.strokeStyle = ACCENT;
+    g.lineWidth = 8;
+    g.strokeRect(4, 4, 136, 136);
+    g.fillStyle = ACCENT;
+    g.font = `26px ${ICON_FONT}`;
+    g.fillText(G.volUp, 118, 26);
+  }
+  return c.toDataURL("image/png");
+}
 
 // ------------------------------------------------------------ Stream Deck
 function send(event, context, payload) {
@@ -324,6 +371,8 @@ const DRAW = {
     const random = !what.startsWith("sound:"), item = sounds.items[what];
     const label = what === "all" ? "Random sound" : item ? (random ? "Random · " + item.name : item.name) : sounds.list === null ? "…" : "It's gone";
     const playing = !random && now.playing.includes(what.slice(6));
+    const picture = !random && still(item);
+    if (picture) return setImage(ctx, a, drawStill(picture, item, playing));
     // The name is what tells sounds apart: large, with the colour of its group at the side.
     const [c, g] = canvas(144);
     g.fillStyle = playing ? PANEL : BG;

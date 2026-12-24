@@ -4,7 +4,7 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VERSION = "1.0.0.0"
+VERSION = "1.1.0.0"
 PREFIX = "com.musicplayer.soundeffects."
 KEYS = [
     ("sound", "Sound Effect", "Plays one of your sounds, or a random one from a group. Lights up while it plays."),

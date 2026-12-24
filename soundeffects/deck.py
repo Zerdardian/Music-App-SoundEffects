@@ -10,6 +10,10 @@ The plugin for the Stream Deck comes with Sound effects (streamdeck/), and Setti
 music plugin 1.8 (play, stop and volume) keep working.
 """
 
+import base64
+import io
+import os
+
 from .settings import MUSIC
 
 ACTS = ("play", "stop", "stopone", "volume", "mute", "again", "viewers", "music")
@@ -19,12 +23,13 @@ class Deck:
     def __init__(self, plugin):
         self.plugin = plugin
         self._number, self._known = 0, None     # goes up when the list of sounds is different
+        self._stills = {}                       # the first picture of a video: its file -> a small JPEG as a data: link, or ""
 
     # ------------------------------------------------------------ what the keys show
     def state(self):
         plugin, line, settings = self.plugin, self.plugin.line, self.plugin.settings
         sounds = plugin.sounds
-        known = [(s["id"], s["name"], s["group"]) for s in sounds.all] + [(g["name"], g["color"]) for g in sounds.groups]
+        known = [(s["id"], s["name"], s["group"], s.get("video_still", "") if s.get("video") else "") for s in sounds.all] + [(g["name"], g["color"]) for g in sounds.groups]
         if known != self._known:
             self._known = known
             self._number += 1
@@ -44,8 +49,27 @@ class Deck:
     def read(self, params):
         sounds = self.plugin.sounds
         return {"sounds": [{"id": s["id"], "name": s["name"], "group": s["group"], "color": sounds.color(s) or "",
-                            "length": s.get("length", 0)} for s in sounds.all],
+                            "length": s.get("length", 0), "still": self._still(s)} for s in sounds.all],
                 "groups": [{"name": g["name"], "color": g["color"]} for g in sounds.groups]}
+
+    def _still(self, sound):
+        """The first picture of its video for its key (a JPEG, 144 high), or ""."""
+        file = sound.get("video_still") if sound.get("video") else ""
+        if not file:
+            return ""
+        if file not in self._stills:
+            self._stills[file] = ""
+            try:
+                from PIL import Image
+                with Image.open(os.path.join(self.plugin.api.data_dir, file)) as image:
+                    image = image.convert("RGB")
+                    image.thumbnail((256, 144))
+                    out = io.BytesIO()
+                    image.save(out, "JPEG", quality=82)
+                self._stills[file] = "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+            except Exception:
+                pass
+        return self._stills[file]
 
     # ------------------------------------------------------------ doing it
     def act(self, params):

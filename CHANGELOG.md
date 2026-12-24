@@ -23,6 +23,8 @@ What's new in the Sound effects plugin for Music Player, newest first.
 - Tiles of sounds with a video show its first picture, and 🎬 next to the length.
 - “From a longer file…”: the video plays along next to it while you listen to a part, with the time on it.
 - Fixed: listening to a part in “From a longer file…” while the Stream Deck was connected turned Sound effects off.
+- Stream Deck plugin 1.1: the key Sound Effect of a sound with a video shows its first picture, with the name over it and a green
+  frame while it plays. Settings › Sound offers the update.
 - Needs Music Player 1.23.0 (OBS overlay 1.9.0).
 
 **1.2.0** (2026-12-24)

@@ -2,7 +2,7 @@
   "SDKVersion": 2,
   "UUID": "com.musicplayer.soundeffects",
   "Name": "Sound effects",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "Author": "Music Player",
   "Description": "Keys and dials for your sound effects, with the plugin Sound effects of the Music Player app: play a sound or a random one, stop them, their volume, your viewers' sounds on or off, and a soundboard dial. Needs the app to be running with Settings › Allow Stream Deck control turned on.",
   "Icon": "imgs/plugin-icon",
