@@ -143,12 +143,13 @@ class Alert:
             roll = sounds.mixed([s["name"] for s in sounds.all if s["id"] != sound["id"]])[:12]
         gold = kind == "rare" and settings["alert_gold"]
         box, film, extra = self.box_of(sound), None, {}
-        variation = box["look"] if box["look"] not in ("", "only") else self.variation(sound, kind, bits)
+        variation = box["look"] if box["look"] not in video.LOOKS else self.variation(sound, kind, bits)
         if self.has_boxes:
             film = self.video_file(sound)
             if film:
                 start = sounds.video_from(sound)
-                extra = {"video": film, "only_video": box["look"] == "only" or box["look"] == "" and sound.get("video_shows") == "only",
+                shows = box["look"] if box["look"] in ("only", "full") else sound.get("video_shows") if box["look"] == "" else "box"
+                extra = {"video": film, "only_video": {"only": True, "full": "full"}.get(shows, False),
                          "video_from": start, "motion": video.motion(sound, settings), "fit": video.fit(sound, settings)}
             extra["box"] = str(box["number"])
         # (One with a video goes when its video ends, in OBS: until then, with the time the sound may wait for it.)

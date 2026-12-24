@@ -18,6 +18,8 @@ What's new in the Sound effects plugin for Music Player, newest first.
 - The alert of a sound with a video goes as soon as the video ends. Alert in OBS › Sounds with a video: how it comes in and how it goes
   (at once, fade, zoom from small or big, slide from each side, pop, blur, wipe or spin), how fast, and whether the whole video shows
   (in its own shape, nothing cut off) or fills the box. A sound can have its own, in its window.
+- “Only the video, filling the source”: for a sound (Shows) or a box (Look), the video uses all of the browser source in OBS, with
+  nothing around it.
 - Tiles of sounds with a video show its first picture, and 🎬 next to the length.
 - “From a longer file…”: the video plays along next to it while you listen to a part, with the time on it.
 - Fixed: listening to a part in “From a longer file…” while the Stream Deck was connected turned Sound effects off.

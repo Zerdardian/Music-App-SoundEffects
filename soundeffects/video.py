@@ -16,11 +16,11 @@ from .sounds import LONGEST, SoundError
 
 HIGHEST = 720                   # pixels: the height of the video at most
 STILL = (320, 180)              # of its first picture
-SHOWS = {"box": "In the alert's box", "only": "Only the video"}
+SHOWS = {"box": "In the alert's box", "only": "Only the video", "full": "Only the video, filling the source"}
 SOUNDS = {"own": "The video's own sound", "file": "This sound file, video silent", "none": "No sound"}
 # The boxes: sources in OBS, each with its own alerts. A look is "" (as each sound says), "only" (only the video) or a variation.
 BOXES = [{"number": 1, "name": "Main", "look": ""}]
-LOOKS = {"": "As each sound says", "only": "Only the video"}
+LOOKS = {"": "As each sound says", "only": "Only the video", "full": "Only the video, filling the source"}
 # How the alert of a sound with a video comes in and goes (the OBS overlay plugin moves it): id -> (coming in, going)
 MOVES = {"none": ("At once", "At once"), "fade": ("Fades in", "Fades out"), "grow": ("Zooms in, from small", "Zooms out, to small"),
          "shrink": ("Zooms in, from big", "Zooms out, to big"), "left": ("Slides in from the left", "Slides out to the left"),
