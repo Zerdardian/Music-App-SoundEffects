@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 
 import numpy as np
 
@@ -79,6 +81,61 @@ def save(data, path):
                 given=np.clip(data, -1, 1).astype(np.float32).tobytes())
     if done.returncode or not os.path.isfile(path):
         raise SoundError("it can't be written")
+
+
+class Frames:
+    """The video from a moment on, as pictures of this size, read while it plays (see the Cutter's Listen). Only a few are kept: the
+    reading waits when it's ahead of where the sound is."""
+    AHEAD = 12                  # pictures that are read before they're needed
+
+    def __init__(self, path, start, seconds, size, fps=15):
+        self.size, self.fps = size, fps
+        self.wanted = 0         # the number of the picture that's needed now (set by who shows them)
+        self._path, self._start, self._seconds = path, start, seconds
+        self._kept = {}         # number -> the bytes of a picture
+        self._stopped, self._process = False, None
+        threading.Thread(target=self._read, daemon=True, name="sound-effects-frames").start()
+
+    def _read(self):
+        wide, high = self.size
+        try:
+            self._process = subprocess.Popen(
+                _command("-loglevel", "quiet", "-ss", f"{max(0, self._start):.3f}", "-t", f"{self._seconds:.3f}", "-i", self._path,
+                         "-map", "0:v:0", "-an", "-vf", f"fps={self.fps},scale={wide}:{high}:force_original_aspect_ratio=decrease,"
+                         f"pad={wide}:{high}:(ow-iw)/2:(oh-ih)/2", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"),
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **QUIET)
+            with self._process as process:
+                number = 0
+                while not self._stopped:
+                    while number > self.wanted + self.AHEAD and not self._stopped:
+                        time.sleep(.01)
+                    data = process.stdout.read(wide * high * 3)
+                    if len(data) < wide * high * 3:
+                        break
+                    self._kept[number] = data
+                    for old in [n for n in self._kept if n < self.wanted - 2]:
+                        self._kept.pop(old, None)
+                    number += 1
+                process.kill()
+        except OSError:
+            pass
+
+    def at(self, seconds):
+        """The picture at that many seconds from the start, as a PIL picture, or None if it isn't read yet."""
+        from PIL import Image
+        self.wanted = max(0, int(seconds * self.fps))
+        found = [n for n in list(self._kept) if n <= self.wanted]
+        if not found:
+            return None
+        return Image.frombytes("RGB", self.size, self._kept[max(found)])
+
+    def stop(self):
+        self._stopped = True
+        if self._process is not None:
+            try:
+                self._process.kill()
+            except OSError:
+                pass
 
 
 class Loudness:

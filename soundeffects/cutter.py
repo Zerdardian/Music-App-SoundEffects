@@ -57,6 +57,8 @@ class Cutter:
         self._data = None                       # (from when, the sound there, how loud that is)
         self._loud = None                       # how loud the whole file is
         self._voice, self._voice_from = None, 0.0
+        self._frames = None                     # the video while it plays (media.Frames), and the last one shown
+        self._frame_shown = None
         self._edge = self._photo = self._timer = self._seen = self._songs = None
         self._asked = {}                        # what -> the number of the last question
         self._busy = False                      # is a sound being added?
@@ -569,6 +571,9 @@ class Cutter:
         def play(data):
             self._voice, self._voice_from = self.plugin.line.listen_to(data), start
             self.listen_button.configure(text="■  Stop")
+            self._stop_frames()
+            if self.video:                      # (the video plays along, next to it)
+                self._frames = media.Frames(self.path, start, len(data) / RATE, VIEW)
             self._watch()
         self._tell("")
         self._with(start, end, play)
@@ -579,11 +584,30 @@ class Cutter:
         if self._voice.over:
             self._voice = None
             self.listen_button.configure(text="▶  Listen")
+            self._stop_frames()
         else:
             self.api.after(40, self._watch)
+            self._show_frame()
         self._draw_at()
 
+    def _show_frame(self):
+        frames, voice = self._frames, self._voice
+        if frames is None or voice is None:
+            return
+        image = frames.at(voice.position)
+        number = frames.wanted
+        if image is not None and number != self._frame_shown:
+            self._frame_shown = number
+            self._seen = None               # (a click after this shows its own moment again)
+            self._show_picture(image, clock(self._voice_from + voice.position))
+
+    def _stop_frames(self):
+        if self._frames is not None:
+            self._frames.stop()
+            self._frames, self._frame_shown = None, None
+
     def _stop(self):
+        self._stop_frames()
         if self._voice is not None:
             self._voice.stop()
             self._voice = None
@@ -697,6 +721,7 @@ class Cutter:
     # ------------------------------------------------------------ closing
     def _gone(self):
         """(Also when the plugin is turned off.)"""
+        self._stop_frames()
         if self._voice is not None:
             self._voice.stop()
             self._voice = None
