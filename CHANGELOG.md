@@ -15,6 +15,14 @@ What's new in the Sound effects plugin for Music Player, newest first.
   colour; in every group it's in, it shows when that group is chosen and can be picked at random (rewards, commands, the Stream Deck).
   Removing its own group makes the next one its own.
 - Stream Deck plugin 1.1.1: a dial of a group also has the sounds that are in that group as well.
+- A tidier window: the groups are on the left, with how many sounds each has, “+ New group”, and Show: rare ones, those with a
+  video, those with a reward. One “＋ Add” button has Sounds…, From a longer file… and A video…. The sounds are pads in the
+  colour of their group; a video's first picture fills its pad. The one that plays gets a green edge that runs round it, and
+  the bar at the bottom shows what plays and what's next, with Stop, the volume and where it plays.
+- “⇅ Sort” next to the search: My order (the one you drag), A–Z, Newest first, Most played, Shortest first or By group, and show
+  them as pads, small pads or a list. Only My order can be dragged; the others only change what you see. It's the same in every
+  group and stays as you leave it. (Newest and most played count from now on.)
+- When the window is narrow, the groups are in a menu under the name of the group instead.
 
 **1.3.0** (2026-12-24)
 - Sounds with a video: add an MP4 (or another video), and choose “A sound with its video”. Its sound plays like every sound, and the

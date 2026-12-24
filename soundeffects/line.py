@@ -217,6 +217,8 @@ class Line:
         voice = plugin.output.play(data, gain * item.gain, settings["longest"], device, self._api.output)
         if item.source not in ("listen", "try"):
             plugin.last_played = sound["id"]
+            sound["plays"] = sound.get("plays", 0) + 1     # (for “Most played”)
+            plugin.save()
         self.now.append(Playing(sound, voice, item.who, alert, item))
         if item.answer is not None or item.source != "listen":
             self._unsure.append((voice, item))

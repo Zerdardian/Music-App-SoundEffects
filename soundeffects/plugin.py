@@ -85,6 +85,9 @@ DEFAULTS = {
     "video_out": "none",    # how it goes
     "video_speed": "normal",
     "video_fit": "whole",   # all of the video, or "fill": filling the box
+    # The window, see window.py
+    "sort": "mine",         # of window.SORTS
+    "show_as": "pads",      # of window.SHOWS
 }
 
 

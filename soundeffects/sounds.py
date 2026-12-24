@@ -2,8 +2,8 @@
 
 A sound is a dict in the plugin's settings: id, file (its name in the data folder), name, group (a group's
 name, or ""), volume (1 is as it is), often (see OFTEN), start and end (seconds; end 0: the end of the file)
-and length (of the whole file). It can also have a command (for chat), says (its own texts for chat), and for the
-alert in OBS: texts, a picture (a file in the data folder), a color and a variation; and a video, see video.py.
+and length (of the whole file). It can also have a command (for chat), says (its own texts for chat), added (when) and
+plays (how often it played; both for sorting in the window), and for the alert in OBS: texts, a picture (a file in the data folder), a color and a variation; and a video, see video.py.
 """
 
 import filecmp
@@ -11,6 +11,7 @@ import os
 import random
 import re
 import shutil
+import time
 import uuid
 from collections import OrderedDict
 
@@ -235,6 +236,7 @@ class Sounds:
     def keep_video(self, sound, data):
         """Put a sound of add_video() with the others (on the app's thread)."""
         self._ready[sound["id"]] = data
+        sound["added"] = round(time.time())
         self.all.append(sound)
 
     def set_video(self, sound, made):
@@ -263,17 +265,17 @@ class Sounds:
                         filecmp.cmp(mine, path, shallow=False):
                     return None
             if self.seconds(path) > LONGEST:
-                raise SoundError(f"it's longer than {LONGEST // 60} minutes: take a part of it with “From a longer file…”")
+                raise SoundError(f"it's longer than {LONGEST // 60} minutes: take a part of it with “＋ Add › From a longer file…”")
             data = read(path)
             if len(data) > LONGEST * RATE:
-                raise SoundError(f"it's longer than {LONGEST // 60} minutes: take a part of it with “From a longer file…”")
+                raise SoundError(f"it's longer than {LONGEST // 60} minutes: take a part of it with “＋ Add › From a longer file…”")
             sid = uuid.uuid4().hex[:12]
             file = f"sound-{sid}{os.path.splitext(path)[1].lower()}"
             shutil.copyfile(path, os.path.join(self._folder, file))
         except OSError as exc:
             raise SoundError(exc.strerror or "it can't be read") from None
         sound = {"id": sid, "file": file, "name": name_of(path), "group": group, "volume": 1.0, "often": "often",
-                 "start": 0.0, "end": 0.0, "length": round(len(data) / RATE, 3)}
+                 "start": 0.0, "end": 0.0, "length": round(len(data) / RATE, 3), "added": round(time.time())}
         self._ready[sid] = data
         self.all.append(sound)
         return sound

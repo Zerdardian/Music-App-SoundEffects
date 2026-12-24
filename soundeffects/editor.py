@@ -441,7 +441,7 @@ class SoundEditor:
 
     def _choose_video(self):
         if not media.there():
-            messagebox.showinfo("Video", "This needs ffmpeg, a free program that reads videos. Add a sound “From a longer file…” to see how "
+            messagebox.showinfo("Video", "This needs ffmpeg, a free program that reads videos. Add a sound with “＋ Add › From a longer file…” to see how "
                                 "to get it.", parent=self.win)
             return
         path = filedialog.askopenfilename(parent=self.win, title="Video for the alert", filetypes=[
