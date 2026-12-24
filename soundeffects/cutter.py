@@ -43,9 +43,10 @@ def moment(text):
 
 
 class Cutter:
-    def __init__(self, plugin, group=None, path=None, song=None, keep_picture=False):
+    def __init__(self, plugin, group=None, path=None, song=None, keep_picture=False, owner=None):
         """path: start with this file; song: it's one of the player ({"title", "artist", "path"}); keep_picture: of a video, see
-        the tick “Keep the picture”."""
+        the tick “Keep the picture”. owner: the window it's opened from (the player's if None)."""
+        self._owner = owner
         self._keep_first = keep_picture
         self.plugin, self.api, self.colors = plugin, plugin.api, plugin.api.colors()
         self.path = self.song = None
@@ -65,7 +66,7 @@ class Cutter:
         win = self.win = self.api.open_window("A sound from a longer file", "%dx%d" % SIZE)
         win.withdraw()
         win.resizable(False, False)
-        win.transient(self.api.root)
+        win.transient(self._owner or self.api.root)
         self.whole = ttk.Frame(win, padding=(22, 16, 22, 16))
         self.whole.pack(fill="both", expand=True)
         self._make_choose()
@@ -74,7 +75,7 @@ class Cutter:
         win.protocol("WM_DELETE_WINDOW", self.close)
         win.bind("<Destroy>", lambda e: e.widget is win and self._gone(), add="+")
         win.update_idletasks()
-        root = self.api.root
+        root = self._owner or self.api.root
         win.geometry(f"+{max(0, root.winfo_rootx() + (root.winfo_width() - SIZE[0]) // 2)}"
                      f"+{max(0, root.winfo_rooty() + (root.winfo_height() - SIZE[1]) // 3)}")
         win.deiconify()

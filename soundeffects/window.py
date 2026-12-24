@@ -166,6 +166,12 @@ class SoundsWindow:
         self.plugin.window = None
 
     @property
+    def owner(self):
+        """What the windows it opens belong to: its own window, or the player's. (Windows brings that up together with them.)"""
+        shell = self.host.shell
+        return shell if self.host.outside and shell is not None and shell.winfo_exists() else self.api.root
+
+    @property
     def sort(self):
         return self.plugin.settings.get("sort", "mine")
 
@@ -755,22 +761,43 @@ class SoundsWindow:
             self.api.flash("These sounds are never picked: see their settings")
 
     # ------------------------------------------------------------ adding
+    def _back(self):
+        """After a dialog of Windows (choosing a file, a message): in its own window, the tool comes back on top. (Windows gives the
+        focus back to the main window instead, which then came over it.)"""
+        def back(later=False):
+            shell = self.host.shell
+            if not self.host.outside or shell is None or not shell.winfo_exists():
+                return
+            if later:                   # only if the main window took it (not a window that opened since, such as Add a video)
+                try:
+                    now = shell.focus_get()
+                except (KeyError, tk.TclError):
+                    now = None
+                if now is None or now.winfo_toplevel() is not shell.nametowidget("."):
+                    return
+            shell.lift()
+            shell.focus_force()
+        back()
+        self.api.after(80, lambda: back(True))      # (also after what Windows does once the dialog is gone)
+
     def _choose(self):
         paths = filedialog.askopenfilenames(parent=self.win, title="Add sounds", filetypes=[
             ("Sounds and videos", " ".join("*" + e for e in (*EXTENSIONS, *media.VIDEO))), ("Sounds", " ".join("*" + e for e in EXTENSIONS)),
             ("All files", "*.*")])
+        self._back()
         if paths:
             self.drop_files(list(paths))
 
     def _choose_video(self):
         path = filedialog.askopenfilename(parent=self.win, title="Add a video", filetypes=[
             ("Videos", " ".join("*" + e for e in media.VIDEO)), ("All files", "*.*")])
+        self._back()
         if path:
             self.drop_files([path])
 
     def cut(self, path=None, keep_picture=False):
         """Take a sound out of a longer file. keep_picture: tick “Keep the picture” for a video."""
-        return Cutter(self.plugin, self.group, path, keep_picture=keep_picture)
+        return Cutter(self.plugin, self.group, path, keep_picture=keep_picture, owner=self.owner)
 
     @staticmethod
     def _is_long(path):
@@ -829,3 +856,4 @@ class SoundsWindow:
                 lines.append(f"and {len(self._wrong) - 8} more")
             messagebox.showinfo("Add sounds", f"{len(self._wrong)} file{'s' * (len(self._wrong) != 1)} couldn't be added:\n\n"
                                 + "\n".join(lines), parent=self.win)
+            self._back()

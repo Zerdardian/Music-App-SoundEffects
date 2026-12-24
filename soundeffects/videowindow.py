@@ -36,7 +36,7 @@ class AddVideo:
         win = self.win = api.open_window("Add a video", "460x330")
         win.withdraw()
         win.resizable(False, False)
-        win.transient(api.root)
+        win.transient(window.owner)
         page = ttk.Frame(win, padding=(18, 14, 18, 14))
         page.pack(fill="both", expand=True)
         top = ttk.Frame(page)
@@ -72,7 +72,7 @@ class AddVideo:
         self.with_video.state(["disabled"])
         win.bind("<Escape>", lambda e: self.close())
         win.update_idletasks()
-        root = api.root
+        root = window.owner
         win.geometry(f"+{max(0, root.winfo_rootx() + (root.winfo_width() - 460) // 2)}"
                      f"+{max(0, root.winfo_rooty() + (root.winfo_height() - 330) // 3)}")
         win.deiconify()

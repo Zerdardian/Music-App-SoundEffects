@@ -43,7 +43,7 @@ class SoundEditor:
         win = self.win = api.open_window("Sound effect", "%dx%d" % SIZE)
         win.withdraw()
         win.resizable(False, False)
-        parent = api.root
+        parent = window.owner if window is not None else api.root      # (Windows brings it up together with this one)
         win.transient(parent)
         whole = ttk.Frame(win, padding=(24, 18, 24, 18))
         whole.pack(fill="both", expand=True)

@@ -23,6 +23,8 @@ What's new in the Sound effects plugin for Music Player, newest first.
   them as pads, small pads or a list. Only My order can be dragged; the others only change what you see. It's the same in every
   group and stays as you leave it. (Newest and most played count from now on.)
 - When the window is narrow, the groups are in a menu under the name of the group instead.
+- Fixed: with Sound effects in a window of its own, adding a video, a part of a longer file, or opening a sound's settings
+  brought the player's main window up over it. Those windows now belong to the Sound effects window, and open over it.
 
 **1.3.0** (2026-12-24)
 - Sounds with a video: add an MP4 (or another video), and choose “A sound with its video”. Its sound plays like every sound, and the
