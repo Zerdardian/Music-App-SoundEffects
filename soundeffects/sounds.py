@@ -109,7 +109,7 @@ class Sounds:
         return [s for s in self.all if group is None or s["group"] == group]
 
     def color(self, sound):
-        return next((g["color"] for g in self.groups if g["name"] == sound["group"]), None)
+        return next((g["color"] for g in self.groups if g["name"] == sound.get("group", "")), None)
 
     def file(self, sound):
         return os.path.join(self._folder, sound["file"])

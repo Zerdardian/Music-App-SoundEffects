@@ -94,7 +94,7 @@ class Line:
         self.stop_unpaid()
         self._quieter()
         voice = self._plugin.output.play(data, 1.0, 0, self._plugin.settings["output"] or self._api.output, self._api.output)
-        sound = {"id": "", "name": ""}
+        sound = {"id": "", "name": "", "group": ""}
         self.now.append(Playing(sound, voice, "", 0, Item(sound, source="listen")))
         self._tick()
         self._changed()

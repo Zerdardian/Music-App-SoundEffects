@@ -29,7 +29,7 @@ class Deck:
             self._known = known
             self._number += 1
         last = sounds.get(plugin.last_played) if plugin.last_played else None
-        playing = line.now[0] if line.now else None
+        playing = next((n for n in line.now if n.sound["id"]), None)      # (not a part that's listened to in the Cutter)
         return {
             "list": self._number, "playing": [n.sound["id"] for n in line.now], "waiting": len(line.waiting), "busy": line.busy,
             "volume": round(settings["volume"] * 100), "muted": settings.get("unmute") is not None and settings["volume"] == 0,

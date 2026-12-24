@@ -14,6 +14,7 @@ What's new in the Sound effects plugin for Music Player, newest first.
 - Boxes: Settings › Sound effects › Alert in OBS has a table of boxes, each one a browser source in OBS with its own link (?box=2) and
   look. Choose where sounds with a video go and where the others go; a sound can choose its own. Each box shows its own alerts.
 - Tiles of sounds with a video show its first picture, and 🎬 next to the length.
+- Fixed: listening to a part in “From a longer file…” while the Stream Deck was connected turned Sound effects off.
 - Needs Music Player 1.23.0 (OBS overlay 1.9.0).
 
 **1.2.0** (2026-12-24)
