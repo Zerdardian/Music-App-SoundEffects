@@ -238,6 +238,7 @@ class SoundEditor:
             button.pack(side="left", padx=(0, 8))
         self.css_group = ttk.Label(side, style="Muted.TLabel", wraplength=VIEW[0], justify="left")
         self.css_group.pack(anchor="w", pady=(6, 0))
+        self._video_moves(side)
         self._use_picture(self._picture)
         self._use_color(self._own_color)
         self.name.bind("<FocusOut>", lambda e: self._show_css())
@@ -276,6 +277,31 @@ class SoundEditor:
             box.bind("<<ComboboxSelected>>", lambda e: (e.widget.selection_clear(), self._show_video()))
         self._show_video()
 
+    def _video_moves(self, side):
+        """How the alert of its video comes in and goes, and how the video fits: its own, or as in the settings."""
+        self._head(side, "ITS VIDEO COMES AND GOES", top=14)
+        settings, self.moves = self.plugin.settings, {}
+        for key, text, choices in (("video_in", "Comes in", {k: w[0] for k, w in video.MOVES.items()}),
+                                   ("video_out", "Goes", {k: w[1] for k, w in video.MOVES.items()}),
+                                   ("video_speed", "How fast", {k: w[0] for k, w in video.SPEEDS.items()}),
+                                   ("video_fit", "The video", video.FITS)):
+            standard = choices.get(settings[video.OWN[key]], "")
+            ids = ["", *choices]
+            row = ttk.Frame(side)
+            row.pack(fill="x", pady=(0, 6))
+            ttk.Label(row, text=text).pack(side="left")
+            box = ttk.Combobox(row, state="readonly", width=27, values=[f"Standard: {standard.split(' (')[0].split(',')[0]}", *choices.values()])
+            now = self.sound.get(key, "")
+            box.current(ids.index(now) if now in ids else 0)
+            box.pack(side="right")
+            box.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear())
+            self.moves[key] = (box, ids)
+        self._show_video()
+
+    def _own_moves(self):
+        """{key: its own choice, "" for as in the settings}"""
+        return {key: ids[box.current()] for key, (box, ids) in getattr(self, "moves", {}).items()}
+
     def _sound_choices(self):
         """[(id, name)] of what can be heard with the video."""
         name = os.path.splitext(self.sound["file"])[1][1:].upper() or "sound"
@@ -313,7 +339,7 @@ class SoundEditor:
             self.film_words.configure(text="None. Choose an MP4 (or another video): it plays in the alert in OBS.")
         self.film.configure(image=self._film or "", text="" if self._film else "🎬", width=0 if self._film else 6)
         self.no_video.state(["!disabled" if has else "disabled"])
-        for box in (self.shows, self.its_sound):
+        for box in (self.shows, self.its_sound, *(box for box, _ in getattr(self, "moves", {}).values())):
             box.state(["readonly", "!disabled"] if has else ["disabled"])
         if hasattr(self, "_thumb"):          # (the picture row is made before this, its picture after)
             self.thumb.configure(text="Not used while there is a video" if has else "" if self._thumb else "The sign ♪",
@@ -390,7 +416,7 @@ class SoundEditor:
             for key in ("video", "video_audio", "video_still", "video_length"):
                 sound.pop(key, None)
             sound.update(self._video or {}, video_shows=list(video.SHOWS)[self.shows.current()], video_sound=self._sound_choice(),
-                         box=self.box_numbers[self.box_choice.current()])
+                         box=self.box_numbers[self.box_choice.current()], **self._own_moves())
         return sound
 
     def _draw_alert(self):
@@ -604,8 +630,13 @@ class SoundEditor:
                      texts=self.own_texts[ALERT].get(), says=self.own_texts[CHAT].get(),
                      video_shows=list(video.SHOWS)[self.shows.current()], video_sound=self._sound_choice(),
                      box=self.box_numbers[self.box_choice.current()])
+        for key, value in self._own_moves().items():
+            if value:
+                sound[key] = value
+            else:
+                sound.pop(key, None)
         if not video.has(sound):
-            for key in ("video_shows", "video_sound"):
+            for key in ("video_shows", "video_sound", *video.OWN):
                 sound.pop(key, None)
         self.plugin.save()
         for one in self.own:

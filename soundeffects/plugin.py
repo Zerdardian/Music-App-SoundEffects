@@ -79,7 +79,11 @@ DEFAULTS = {
     "boxes": [],            # the sources in OBS for the alerts: [{"number", "name", "look"}], see video.py ([]: only the first one)
     "box_video": 1,         # the box of sounds with a video,
     "box_other": 1,         # and of the others (a sound can choose its own)
-    "video_fade": 0.0,      # seconds that an alert with a video fades in and out (0: at once); it goes when the video ends
+    # The alert of a sound with a video (a sound can have its own, see video.py); it goes when the video ends
+    "video_in": "none",     # how it comes in, see video.MOVES
+    "video_out": "none",    # how it goes
+    "video_speed": "normal",
+    "video_fit": "whole",   # all of the video, or "fill": filling the box
 }
 
 
@@ -93,6 +97,9 @@ class SoundEffects:
         self.last_played = ""          # the id of the last sound that started (the key “Again”)
         self.settings = {**DEFAULTS, "sounds": [], "groups": [], "rewards": [], "powerups": [], "linked": {}, **api.load_settings({})}
         carry_over(self.settings)
+        fade = self.settings.pop("video_fade", 0)       # (a test version had only a fade: its time)
+        if fade:
+            self.settings.update(video_in="fade", video_out="fade", video_speed="short" if fade < .5 else "normal" if fade < 1.5 else "slow")
         self.texts = Texts(self)
         self.sounds = Sounds(self)
         self.output = Output(api.log)

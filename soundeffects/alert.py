@@ -149,7 +149,7 @@ class Alert:
             if film:
                 start = sounds.video_from(sound)
                 extra = {"video": film, "only_video": box["look"] == "only" or box["look"] == "" and sound.get("video_shows") == "only",
-                         "video_from": start, "fade": settings["video_fade"]}
+                         "video_from": start, "motion": video.motion(sound, settings), "fit": video.fit(sound, settings)}
             extra["box"] = str(box["number"])
         # (One with a video goes when its video ends, in OBS: until then, with the time the sound may wait for it.)
         seconds = float(sound.get("video_length") or 0) - extra["video_from"] + READY + 1 if film else max(seconds, settings["alert_least"])

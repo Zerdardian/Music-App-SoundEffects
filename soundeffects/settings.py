@@ -39,8 +39,6 @@ WAITS = {0: "Not at all", 10: "10 seconds", 30: "30 seconds", 60: "1 minute", 12
          900: "15 minutes", 3600: "1 hour"}
 SIZES = {"large": "Large", "small": "Small, for a busy game"}
 FROM = {"left": "The left", "right": "The right", "top": "The top", "bottom": "The bottom"}
-FADES = {0.0: "At once, without a fade", 0.3: "With a short fade (0.3 seconds)", 1.0: "With a fade (1 second)",
-         2.0: "With a slow fade (2 seconds)"}
 LEAST = {2: "2 seconds", 3: "3 seconds", 5: "5 seconds", 8: "8 seconds", 12: "12 seconds"}
 KIND_NAMES = {"chosen": "A sound they choose", "rolled": "A random one", "rare": "A rare one"}
 FOR = {"points": "Channel points and Bits", "chat": "Channel points, Bits and chat", "all": "Also when I play one"}
@@ -566,10 +564,15 @@ class SettingsPages:
             box = self.box_rules[setting] = ttk.Combobox(self._row(page, text), state="readonly", width=32)
             box.pack(side="right")
             box.bind("<<ComboboxSelected>>", lambda e, s=setting: (e.widget.selection_clear(), self._box_rule_chosen(s)))
-        self._choice(page, "video_fade", "A video comes and goes", FADES)
         self.box_note = self._note(page, "A sound can choose its own box in its window (tab Alert and texts). The link may use the name "
                                          "too: ?box=videos. Each box shows its own alerts; the sounds still wait for their turn. An alert with a "
                                          "video goes as soon as its video ends (“Stays at least” is for the others).")
+        self._head(page, "SOUNDS WITH A VIDEO")
+        self._choice(page, "video_in", "Its alert comes in", {key: words[0] for key, words in video.MOVES.items()})
+        self._choice(page, "video_out", "And goes, when the video ends", {key: words[1] for key, words in video.MOVES.items()})
+        self._choice(page, "video_speed", "How fast", {key: words[0] for key, words in video.SPEEDS.items()})
+        self._choice(page, "video_fit", "The video", video.FITS)
+        self._note(page, "A sound can have its own: its window, tab Alert and texts.")
         self._fill_boxes()
 
     def _box_list(self):

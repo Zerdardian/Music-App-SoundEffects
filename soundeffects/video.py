@@ -21,6 +21,29 @@ SOUNDS = {"own": "The video's own sound", "file": "This sound file, video silent
 # The boxes: sources in OBS, each with its own alerts. A look is "" (as each sound says), "only" (only the video) or a variation.
 BOXES = [{"number": 1, "name": "Main", "look": ""}]
 LOOKS = {"": "As each sound says", "only": "Only the video"}
+# How the alert of a sound with a video comes in and goes (the OBS overlay plugin moves it): id -> (coming in, going)
+MOVES = {"none": ("At once", "At once"), "fade": ("Fades in", "Fades out"), "grow": ("Zooms in, from small", "Zooms out, to small"),
+         "shrink": ("Zooms in, from big", "Zooms out, to big"), "left": ("Slides in from the left", "Slides out to the left"),
+         "right": ("Slides in from the right", "Slides out to the right"), "top": ("Slides in from the top", "Slides out to the top"),
+         "bottom": ("Slides in from the bottom", "Slides out to the bottom"), "pop": ("Pops in", "Pops out"),
+         "blur": ("Blurs in", "Blurs out"), "wipe": ("Wipes in", "Wipes out"), "spin": ("Spins in", "Spins out")}
+SPEEDS = {"short": ("Quick (0.3 seconds)", 0.3), "normal": ("Normal (0.7 seconds)", 0.7), "slow": ("Slow (1.5 seconds)", 1.5)}
+FITS = {"whole": "The whole video, nothing cut off", "fill": "Fills the box, the edges cut off"}
+# What a sound can have of its own (""/missing: as in the settings), and its setting
+OWN = {"video_in": "video_in", "video_out": "video_out", "video_speed": "video_speed", "video_fit": "video_fit"}
+
+
+def motion(sound, settings):
+    """How its alert comes in and goes, for the OBS overlay plugin: {"in", "out", "time"}."""
+    def own(key, known):
+        value = sound.get(key) or settings[OWN[key]]
+        return value if value in known else next(iter(known))
+    return {"in": own("video_in", MOVES), "out": own("video_out", MOVES), "time": SPEEDS[own("video_speed", SPEEDS)][1]}
+
+
+def fit(sound, settings):
+    value = sound.get("video_fit") or settings["video_fit"]
+    return value if value in FITS else "whole"
 
 
 def SIZE_OF(path):
