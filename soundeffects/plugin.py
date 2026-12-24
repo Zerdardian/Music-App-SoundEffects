@@ -16,6 +16,7 @@
 """
 
 from .alert import Alert
+from .clearing import Clearing
 from .cutter import Cutter
 from .deck import Deck
 from .channel import Channel
@@ -108,6 +109,8 @@ class SoundEffects:
         self.line = Line(self)
         self.channel = Channel(self)
         self.deck = Deck(self)
+        self.clearing = Clearing(self)
+        api.after(3000, self.clearing.check)        # (green screens that weren't made yet)
 
     def save(self):
         self.api.save_settings(self.settings)

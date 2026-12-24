@@ -4,7 +4,8 @@ import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from . import media
+from . import media, video
+from .video import on_black
 from .cutter import Cutter
 from .editor import SoundEditor
 from .slider import Slider
@@ -231,7 +232,7 @@ class SoundsWindow:
                                  font=("Segoe UI Semibold", 10), width=wide - 26 - (STILL[0] + 6 if still is not None else 0), tags=tag)
             if (c.bbox(name) or (0, 0, 0, 0))[3] > y + 50:      # at most two lines
                 c.itemconfigure(name, text=self._short(sound["name"], wide - 26))
-            c.create_text(x + 15, y + HIGH - 10, text=("🎬 " if sound.get("video") else "") + clock((sound["end"] or sound["length"]) - sound["start"]), anchor="sw",
+            c.create_text(x + 15, y + HIGH - 10, text=(("⏳ " if self.plugin.clearing.state(sound) in ("making", "waiting") else "🎬 ") if sound.get("video") else "") + clock((sound["end"] or sound["length"]) - sound["start"]), anchor="sw",
                           fill=colors["MUTED"], font=("Segoe UI", 8), tags=tag)
             right, reward, power = x + wide - 11, self.plugin.channel.of(sound), self.plugin.channel.bits.of(sound)
             for text, color in ((f"◆ {power['cost']}" if power and power["on"] else "", BITS),
@@ -258,7 +259,7 @@ class SoundsWindow:
 
     def _still(self, sound):
         """The first picture of its video, small, or None."""
-        file = sound.get("video_still") if sound.get("video") else ""
+        file = video.still_of(sound)
         if not file:
             return None
         if file not in self._stills:
@@ -266,7 +267,7 @@ class SoundsWindow:
             try:
                 from PIL import Image, ImageTk
                 with Image.open(os.path.join(self.api.data_dir, file)) as image:
-                    image = image.convert("RGB")
+                    image = on_black(image)
                     image.thumbnail(STILL)
                 self._stills[file] = ImageTk.PhotoImage(image, master=self.win)
             except Exception:

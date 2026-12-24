@@ -222,8 +222,8 @@ class Sounds:
         """Give it another video (made by video.make, its files are in the folder already), or none (None)."""
         from . import video
         old = [file for file in video.files(sound) if file != sound["file"]]
-        for key in ("video", "video_audio", "video_still", "video_length"):
-            sound.pop(key, None)
+        for key in ("video", "video_audio", "video_still", "video_length", *video.CLEAR):
+            sound.pop(key, None)            # (a see-through copy is of the old video: made again, see clearing.py)
         if made:
             sound.update(made)
             sound.setdefault("video_shows", "box")

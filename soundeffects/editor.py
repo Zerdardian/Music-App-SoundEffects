@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from . import media, video
+from .greenscreen import GreenScreen
 from .alert import ANY, BIGGEST, KINDS, SIGNS
 from .channel import command
 from .output import RATE
@@ -239,6 +240,7 @@ class SoundEditor:
         self.css_group = ttk.Label(side, style="Muted.TLabel", wraplength=VIEW[0], justify="left")
         self.css_group.pack(anchor="w", pady=(6, 0))
         self._video_moves(side)
+        self.plugin.api.after(1000, self._watch_key)
         self._use_picture(self._picture)
         self._use_color(self._own_color)
         self.name.bind("<FocusOut>", lambda e: self._show_css())
@@ -272,7 +274,13 @@ class SoundEditor:
         self.box_choice.current(self.box_numbers.index(now) if now in self.box_numbers else 0)
         self.box_choice.pack(side="right")
         self.box_words = ttk.Label(page, style="Muted.TLabel", wraplength=480, justify="left")
-        self.box_words.pack(anchor="w")
+        self.box_words.pack(anchor="w", pady=(0, 8))
+        self._key = video.key_of(sound)         # its green screen, as in this window
+        row = self._row(page, "Green screen")
+        self.key_button = ttk.Button(row, text="Set up…", takefocus=0, command=self._set_key)
+        self.key_button.pack(side="right")
+        self.key_words = ttk.Label(row, style="Muted.TLabel")
+        self.key_words.pack(side="right", padx=8)
         for box in (self.shows, self.its_sound, self.box_choice):
             box.bind("<<ComboboxSelected>>", lambda e: (e.widget.selection_clear(), self._show_video()))
         self._show_video()
@@ -355,7 +363,48 @@ class SoundEditor:
         else:
             words = f"Its alert shows in box {box['number']} · {box['name']}."
         self.box_words.configure(text=words, foreground=self.colors["MUTED"] if alert.box_open(box) else RED)
+        self._show_key()
         self._draw_alert()
+
+    def _set_key(self):
+        if self._video is None:
+            return
+        path = os.path.join(self.plugin.api.data_dir, self._video["video"])
+        GreenScreen(self, path, self._video.get("video_length"), self._key, self._use_key)
+
+    def _use_key(self, key):
+        self._key = key
+        self._show_key()
+
+    def _show_key(self):
+        """What the green screen row says: off, or on and whether its see-through copy is there."""
+        if not hasattr(self, "key_words") or not self.win.winfo_exists():
+            return
+        has = self._video is not None
+        self.key_button.state(["!disabled" if has else "disabled"])
+        if not has:
+            words = "Only for a video"
+        elif self._key is None:
+            words = "Off"
+        else:
+            now = {**self.sound, **self._video, "key": self._key}
+            state = self.plugin.clearing.state(now) if self._key == video.key_of(self.sound) and \
+                self._video.get("video") == self.sound.get("video") else "changed"
+            if state == "ready":
+                size = video.SIZE_OF(os.path.join(self.plugin.api.data_dir, self.sound.get("video_clear", "")))
+                words = f"On · see-through copy ready ({size / 1e6:.1f} MB)" if size >= 100_000 else "On · see-through copy ready"
+            elif state in ("making", "waiting"):
+                words = "On · the see-through copy is being made…"
+            elif state == "problem":
+                words = "On · its copy couldn't be made: " + self.plugin.clearing.problems.get(self.sound["id"], "")
+            else:
+                words = "On · made when you save"
+        self.key_words.configure(text=words)
+
+    def _watch_key(self):
+        if self.win.winfo_exists():
+            self._show_key()
+            self.plugin.api.after(1000, self._watch_key)
 
     def _sound_choice(self):
         at = self.its_sound.current()
@@ -417,6 +466,10 @@ class SoundEditor:
                 sound.pop(key, None)
             sound.update(self._video or {}, video_shows=list(video.SHOWS)[self.shows.current()], video_sound=self._sound_choice(),
                          box=self.box_numbers[self.box_choice.current()], **self._own_moves())
+            if self._key:
+                sound["key"] = self._key
+            else:
+                sound.pop("key", None)
         return sound
 
     def _draw_alert(self):
@@ -635,10 +688,15 @@ class SoundEditor:
                 sound[key] = value
             else:
                 sound.pop(key, None)
+        if self._key and video.has(sound):
+            sound["key"] = self._key
+        else:
+            sound.pop("key", None)
         if not video.has(sound):
             for key in ("video_shows", "video_sound", *video.OWN):
                 sound.pop(key, None)
         self.plugin.save()
+        self.plugin.clearing.check(sound)       # (its see-through copy, made again if its green screen or video changed)
         for one in self.own:
             one.keep()
         self.close()

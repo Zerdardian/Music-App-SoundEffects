@@ -14,7 +14,9 @@ import base64
 import io
 import os
 
+from . import video
 from .settings import MUSIC
+from .video import on_black
 
 ACTS = ("play", "stop", "stopone", "volume", "mute", "again", "viewers", "music")
 
@@ -29,7 +31,7 @@ class Deck:
     def state(self):
         plugin, line, settings = self.plugin, self.plugin.line, self.plugin.settings
         sounds = plugin.sounds
-        known = [(s["id"], s["name"], s["group"], s.get("video_still", "") if s.get("video") else "") for s in sounds.all] + [(g["name"], g["color"]) for g in sounds.groups]
+        known = [(s["id"], s["name"], s["group"], video.still_of(s)) for s in sounds.all] + [(g["name"], g["color"]) for g in sounds.groups]
         if known != self._known:
             self._known = known
             self._number += 1
@@ -54,7 +56,7 @@ class Deck:
 
     def _still(self, sound):
         """The first picture of its video for its key (a JPEG, 144 high), or ""."""
-        file = sound.get("video_still") if sound.get("video") else ""
+        file = video.still_of(sound)
         if not file:
             return ""
         if file not in self._stills:
@@ -62,7 +64,7 @@ class Deck:
             try:
                 from PIL import Image
                 with Image.open(os.path.join(self.plugin.api.data_dir, file)) as image:
-                    image = image.convert("RGB")
+                    image = on_black(image)
                     image.thumbnail((256, 144))
                     out = io.BytesIO()
                     image.save(out, "JPEG", quality=82)

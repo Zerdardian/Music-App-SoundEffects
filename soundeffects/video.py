@@ -5,11 +5,19 @@ file isn't changed. Making it takes a while: not on the app's thread.
 A sound can then have: video (the MP4, a file in the data folder), video_audio (its sound, a file there too, or ""), video_still (its
 first picture, a PNG), video_length (seconds), video_shows (see SHOWS), video_sound (see SOUNDS) and box ("": as the rules say, see
 BOXES), the source in OBS that shows its alert.
+
+A green screen: "key" {"color" (see COLORS, or "#rrggbb" picked from the video), "amount" and "soft" (0-100), "spill" (take the green
+glow off the edges)}. Then a see-through copy of the video is made once, in the background (see make_clear): video_clear (a WebM),
+video_clear_still (its first picture, a PNG that's see-through) and video_clear_for (what it was made from, see made_for). Until a
+new one is made, the old one plays.
 """
 
+import json
 import os
 import re
 import uuid
+
+import numpy as np
 
 from . import media
 from .sounds import LONGEST, SoundError
@@ -112,6 +120,136 @@ def make(path, folder, start=0.0, end=0.0, sound=True):
     return {**names, "video_length": round(seconds, 3)}
 
 
+# ------------------------------------------------------------ a green screen
+COLORS = {"green": ("Green", "#00ff00"), "blue": ("Blue", "#0000ff")}
+KEY = {"color": "green", "amount": 45, "soft": 20, "spill": True}       # the first choices
+
+
+def key_of(sound):
+    """Its green screen, {"color", "amount", "soft", "spill"}, or None."""
+    key = sound.get("key")
+    if not isinstance(key, dict):
+        return None
+    color = key.get("color") if key.get("color") in COLORS or re.fullmatch(r"#[0-9a-fA-F]{6}", str(key.get("color"))) else "green"
+    return {"color": color, "amount": max(0, min(100, int(key.get("amount", KEY["amount"])))),
+            "soft": max(0, min(100, int(key.get("soft", KEY["soft"])))), "spill": bool(key.get("spill", True))}
+
+
+def rgb(key):
+    color = COLORS[key["color"]][1] if key["color"] in COLORS else key["color"]
+    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _numbers(key):
+    """(similarity, blend) for ffmpeg's chromakey."""
+    return 0.05 + key["amount"] / 100 * 0.35, key["soft"] / 100 * 0.2
+
+
+def _uv(r, g, b):
+    """Colour without its lightness, as video keeps it (BT.601)."""
+    return 128 - 0.148 * r - 0.291 * g + 0.439 * b, 128 + 0.439 * r - 0.368 * g - 0.071 * b
+
+
+def difference(key, color):
+    """How far a colour is from the key, as chromakey measures it (0: the same)."""
+    ku, kv = _uv(*rgb(key))
+    u, v = _uv(*color)
+    return float(np.sqrt(((u - ku) ** 2 + (v - kv) ** 2) / (255 * 255 * 2)))
+
+
+def amount_for(key, color):
+    """The amount that takes this colour out too (at least the one it has)."""
+    need = (difference(key, color) - 0.05 + 0.01) / 0.35 * 100
+    return max(key["amount"], min(100, int(np.ceil(need))))
+
+
+def keyed(picture, key):
+    """A PIL picture (RGB) with its green screen taken out, about as make_clear does it: a see-through RGBA picture."""
+    from PIL import Image
+    pixels = np.asarray(picture.convert("RGB"), np.float32)
+    r, g, b = pixels[..., 0], pixels[..., 1], pixels[..., 2]
+    ku, kv = _uv(*rgb(key))
+    u, v = _uv(r, g, b)
+    diff = np.sqrt(((u - ku) ** 2 + (v - kv) ** 2) / (255 * 255 * 2))
+    similar, blend = _numbers(key)
+    alpha = np.clip((diff - similar) / blend, 0, 1) if blend > 1e-4 else (diff > similar).astype(np.float32)
+    if key["spill"]:
+        kr, kg, kb = rgb(key)
+        if kb > kg:
+            b = np.minimum(b, (r + g) / 2)
+        else:
+            g = np.minimum(g, (r + b) / 2)
+    out = np.dstack([r, g, b, alpha * 255]).clip(0, 255).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
+
+
+def made_for(sound):
+    """What its see-through video is made from: when this changes, it's made again."""
+    key = key_of(sound)
+    return json.dumps([sound.get("video"), key], sort_keys=True) if key and sound.get("video") else ""
+
+
+def clear_ready(sound):
+    """Is its see-through video made for how it is now?"""
+    return bool(sound.get("video_clear")) and sound.get("video_clear_for") == made_for(sound)
+
+
+def make_clear(sound, folder):
+    """Make the see-through copy of its video, as its green screen says. Not on the app's thread. Returns {"video_clear",
+    "video_clear_still", "video_clear_for"}, files in the folder. Raises SoundError."""
+    key = key_of(sound)
+    if key is None or not sound.get("video"):
+        raise SoundError("it has no green screen")
+    source = os.path.join(folder, sound["video"])
+    if not os.path.isfile(source):
+        raise SoundError("its video isn't there")
+    similar, blend = _numbers(key)
+    r, g, b = rgb(key)
+    steps = f"chromakey=0x{r:02x}{g:02x}{b:02x}:{similar:.4f}:{blend:.4f}"
+    if key["spill"]:
+        steps += f",format=gbrap,despill=type={'blue' if b > g else 'green'},format=yuva420p"
+    sid = uuid.uuid4().hex[:12]
+    names = {"video_clear": f"video-{sid}.webm", "video_clear_still": f"video-{sid}-clear.png", "video_clear_for": made_for(sound)}
+    out, still = os.path.join(folder, names["video_clear"]), os.path.join(folder, names["video_clear_still"])
+    try:
+        done = media._run("-y", "-i", source, "-map", "0:v:0", "-an", "-sn", "-vf", steps, "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p",
+                          "-auto-alt-ref", "0", "-b:v", "0", "-crf", "32", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", out, timeout=900)
+        if done.returncode or not SIZE_OF(out):
+            raise SoundError("the see-through video can't be made")
+        done = media._run("-y", "-c:v", "libvpx-vp9", "-i", out, "-frames:v", "1", "-vf", f"scale={STILL[0]}:{STILL[1]}:force_original_aspect_ratio=decrease",
+                          still)
+        if done.returncode or not SIZE_OF(still):
+            raise SoundError("its picture can't be made")
+    except (SoundError, OSError) as exc:
+        for one in (out, still):
+            try:
+                os.remove(one)
+            except OSError:
+                pass
+        raise exc if isinstance(exc, SoundError) else SoundError(exc.strerror or "it can't be written") from None
+    return names
+
+
+def still_of(sound):
+    """The file of the first picture to show on its tile and key: see-through if its green screen is made, else as it is."""
+    if not sound.get("video"):
+        return ""
+    return sound.get("video_clear_still") if sound.get("video_clear_still") and key_of(sound) else sound.get("video_still", "")
+
+
+CLEAR = ("video_clear", "video_clear_still", "video_clear_for")
+
+
+def on_black(picture):
+    """A picture (maybe see-through) on black, as RGB."""
+    from PIL import Image
+    if picture.mode in ("RGBA", "LA", "P"):
+        picture = picture.convert("RGBA")
+        back = Image.new("RGBA", picture.size, (0, 0, 0, 255))
+        return Image.alpha_composite(back, picture).convert("RGB")
+    return picture.convert("RGB")
+
+
 def has(sound):
     """Does it have a video?"""
     return bool(sound.get("video"))
@@ -119,4 +257,4 @@ def has(sound):
 
 def files(sound):
     """The files of its video."""
-    return [sound.get(key) for key in ("video", "video_audio", "video_still") if sound.get(key)]
+    return [sound.get(key) for key in ("video", "video_audio", "video_still", "video_clear", "video_clear_still") if sound.get(key)]

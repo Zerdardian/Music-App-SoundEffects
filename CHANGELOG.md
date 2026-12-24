@@ -2,6 +2,16 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.4.0** (2026-12-24)
+- Green screens: in the window of a sound with a video, Green screen › Set up… takes a colour out of the video: green, blue, or
+  one you pick by clicking on the video (click more spots to take a little more). Choose how much is taken out and how soft the
+  edge is, and tick “Take the green glow off the edges”. The preview plays the video with it taken out, on checks, black or white.
+- When you save the sound, a see-through copy of the video is made once, in the background (a WebM, a few seconds for a short
+  video). OBS then plays that finished file, with nothing behind it. Until it's there, the video plays as it was; after a change,
+  the old copy plays until the new one is made. The tile shows ⏳ meanwhile.
+- The tile on the soundboard and the Stream Deck key show the first picture without the green, on black.
+- A see-through video needs OBS overlay 1.10.0 (player 1.24.0); with an older one the video plays as it is, green and all.
+
 **1.3.0** (2026-12-24)
 - Sounds with a video: add an MP4 (or another video), and choose “A sound with its video”. Its sound plays like every sound, and the
   video plays in the alert in OBS at the same moment: the sound waits until OBS has the video. An MP3 stays a sound as before.

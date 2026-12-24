@@ -31,10 +31,10 @@ def _command(*args):
     return [shutil.which("ffmpeg") or "ffmpeg", "-hide_banner", "-protocol_whitelist", "file,pipe,fd,crypto,data", *args]
 
 
-def _run(*args, given=None):
+def _run(*args, given=None, timeout=90):
     try:
         feed = {"input": given} if given is not None else {"stdin": subprocess.DEVNULL}
-        return subprocess.run(_command(*args), capture_output=True, timeout=90, **feed, **QUIET)
+        return subprocess.run(_command(*args), capture_output=True, timeout=timeout, **feed, **QUIET)
     except (OSError, subprocess.TimeoutExpired):
         raise SoundError("ffmpeg doesn't answer") from None
 

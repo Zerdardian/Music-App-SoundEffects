@@ -1,6 +1,7 @@
 """The alert on stream for a sound that plays. The OBS overlay plugin shows it, see its alerts.py; here is when, how it looks
 (its variation) and what it says."""
 
+import inspect
 import os
 import time
 
@@ -80,6 +81,20 @@ class Alert:
         path = os.path.join(self.api.data_dir, sound["video"]) if video.has(sound) else ""
         return path if path and os.path.isfile(path) else None
 
+    def clear_file(self, sound):
+        """The path of the see-through copy of its video (its green screen taken out), if it has one: the newest that's made."""
+        name = sound.get("video_clear") if video.has(sound) and video.key_of(sound) else ""
+        path = os.path.join(self.api.data_dir, name) if name else ""
+        return path if path and os.path.isfile(path) else None
+
+    @property
+    def knows_clear(self):
+        """Can the OBS overlay plugin show a see-through video? (An older one shows black behind it.)"""
+        try:
+            return "clear" in inspect.signature(self.obs.show).parameters
+        except (TypeError, ValueError):
+            return False
+
     def waits(self, number):
         """Does the sound of this alert still wait until OBS has its video?"""
         began = self._videos.get(number)
@@ -145,12 +160,17 @@ class Alert:
         box, film, extra = self.box_of(sound), None, {}
         variation = box["look"] if box["look"] not in video.LOOKS else self.variation(sound, kind, bits)
         if self.has_boxes:
-            film = self.video_file(sound)
+            film, clear = self.video_file(sound), self.clear_file(sound)
+            clear = clear if film and clear and self.knows_clear else None
+            if clear:
+                film = clear
             if film:
                 start = sounds.video_from(sound)
                 shows = box["look"] if box["look"] in ("only", "full") else sound.get("video_shows") if box["look"] == "" else "box"
                 extra = {"video": film, "only_video": {"only": True, "full": "full"}.get(shows, False),
                          "video_from": start, "motion": video.motion(sound, settings), "fit": video.fit(sound, settings)}
+                if clear:
+                    extra["clear"] = True
             extra["box"] = str(box["number"])
         # (One with a video goes when its video ends, in OBS: until then, with the time the sound may wait for it.)
         seconds = float(sound.get("video_length") or 0) - extra["video_from"] + READY + 1 if film else max(seconds, settings["alert_least"])
