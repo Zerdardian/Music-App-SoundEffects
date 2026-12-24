@@ -148,12 +148,13 @@ class Alert:
             film = self.video_file(sound)
             if film:
                 start = sounds.video_from(sound)
-                seconds = max(seconds, float(sound.get("video_length") or 0) - start)
                 extra = {"video": film, "only_video": box["look"] == "only" or box["look"] == "" and sound.get("video_shows") == "only",
-                         "video_from": start}
+                         "video_from": start, "fade": settings["video_fade"]}
             extra["box"] = str(box["number"])
+        # (One with a video goes when its video ends, in OBS: until then, with the time the sound may wait for it.)
+        seconds = float(sound.get("video_length") or 0) - extra["video_from"] + READY + 1 if film else max(seconds, settings["alert_least"])
         number = obs.show(sound["name"], text, who, SIGNS["rolled" if kind == "rare" and not gold else kind], self.picture(sound),
-                          self.color(sound), max(seconds, settings["alert_least"]), roll, gold,
+                          self.color(sound), seconds, roll, gold,
                           variation=variation if variation in self.variations else "card", group=sound["group"],
                           bits=bits, show_bits=settings["alert_bits"], **extra)
         if film:

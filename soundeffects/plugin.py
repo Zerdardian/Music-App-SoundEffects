@@ -79,6 +79,7 @@ DEFAULTS = {
     "boxes": [],            # the sources in OBS for the alerts: [{"number", "name", "look"}], see video.py ([]: only the first one)
     "box_video": 1,         # the box of sounds with a video,
     "box_other": 1,         # and of the others (a sound can choose its own)
+    "video_fade": 0.0,      # seconds that an alert with a video fades in and out (0: at once); it goes when the video ends
 }
 
 
