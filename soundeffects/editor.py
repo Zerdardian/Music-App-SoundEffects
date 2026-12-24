@@ -414,11 +414,17 @@ class SoundEditor:
         self._show_css()
 
     def _try_alert(self):
-        obs, sound = self.plugin.alert.obs, self._now()
-        if obs is not None:
-            self.plugin.alert.example(sound, kind_of(sound, sound["often"] == "rare"))
-            if not obs.watched:
-                self.tried.configure(text="OBS doesn't show the alerts now. Is the source in the scene that's open?")
+        alert, sound = self.plugin.alert, self._now()
+        if alert.obs is None:
+            return
+        box = alert.box_of(sound)
+        if video.has(sound) and alert.has_boxes:       # (with its sound too: to see that they go together)
+            self.plugin.line.stop_unpaid()
+            self.plugin.line.play(sound, "PixelFox", source="try")
+        else:
+            alert.example(sound, kind_of(sound, sound["often"] == "rare"))
+        if not alert.box_open(box):
+            self.tried.configure(text=f"OBS doesn't show box {box['number']} · {box['name']} now. Is its source in the scene that's open?")
 
     def _show_css(self):
         obs, values = self.plugin.alert.obs, self._values()

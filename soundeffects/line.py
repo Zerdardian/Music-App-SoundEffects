@@ -14,7 +14,8 @@ class Item(NamedTuple):
     """A sound that was asked for."""
     sound: dict
     who: str = ""               # the viewer, "": the user
-    source: str = "you"         # you, points, chat or bits; plugin: another plugin; alert: the same, together with its alert; listen: in the window where it's changed
+    source: str = "you"         # you, points, chat or bits; plugin: another plugin; alert: the same, together with its alert; listen: in the window where it's changed;
+                                # try: “Try it in OBS” in that window, always with its alert
     rolled: bool = False        # was it picked at random?
     answer: Optional[Callable] = None       # answer(""): it plays; answer(why): it doesn't: full, broken or stopped
     bits: int = 0               # what the viewer paid: there's always a place for it
@@ -72,7 +73,7 @@ class Line:
     def _left(self, item):
         """Seconds until it can play, for the silence the user wants after the last sound."""
         settings = self._plugin.settings
-        if settings["more"] != "turn" or item.source in ("alert", "listen"):
+        if settings["more"] != "turn" or item.source in ("alert", "listen", "try"):
             return 0
         return max(0, self._ended + settings["gap_you" if item.source == "you" else "gap_viewers"] - time.monotonic())
 
@@ -183,7 +184,8 @@ class Line:
         except SoundError as exc:
             self._broken(item, exc)
             return False
-        self._plugin.texts.count(item.sound)
+        if item.source != "try":
+            self._plugin.texts.count(item.sound)
         seconds, longest = len(data) / self._plugin.rate, self._plugin.settings["longest"]
         alert, wait = self._plugin.alert.show(item, min(seconds, longest) if longest else seconds)
         if not wait and not self._plugin.alert.waits(alert):
@@ -213,7 +215,7 @@ class Line:
         device = settings["output"] or self._api.output
         self._quieter()
         voice = plugin.output.play(data, gain * item.gain, settings["longest"], device, self._api.output)
-        if item.source != "listen":
+        if item.source not in ("listen", "try"):
             plugin.last_played = sound["id"]
         self.now.append(Playing(sound, voice, item.who, alert, item))
         if item.answer is not None or item.source != "listen":

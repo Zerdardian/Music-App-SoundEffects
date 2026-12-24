@@ -116,7 +116,7 @@ class Alert:
 
     def _wanted(self, source):
         choice = self.plugin.settings["alert_for"]
-        return source in ("points", "bits") or source == "chat" and choice != "points" or source == "you" and choice == "all"
+        return source in ("points", "bits", "try") or source == "chat" and choice != "points" or source == "you" and choice == "all"
 
     def show(self, item, seconds):
         """Show it for a sound that's about to play for this long. Returns (its number or 0, seconds to wait before the
