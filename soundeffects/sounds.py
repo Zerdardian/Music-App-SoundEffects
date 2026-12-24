@@ -3,7 +3,7 @@
 A sound is a dict in the plugin's settings: id, file (its name in the data folder), name, group (a group's
 name, or ""), volume (1 is as it is), often (see OFTEN), start and end (seconds; end 0: the end of the file)
 and length (of the whole file). It can also have a command (for chat), says (its own texts for chat), and for the
-alert in OBS: texts, a picture (a file in the data folder), a color and a variation.
+alert in OBS: texts, a picture (a file in the data folder), a color and a variation; and a video, see video.py.
 """
 
 import filecmp
@@ -115,22 +115,41 @@ class Sounds:
         return os.path.join(self._folder, sound["file"])
 
     # ------------------------------------------------------------ playing
-    def whole(self, sound):
-        """Everything in its file. Raises SoundError."""
-        data = self._ready.get(sound["id"])
+    def whole(self, sound, file=None):
+        """Everything in its file (or another file of it). Raises SoundError."""
+        file = file or sound["file"]
+        key = sound["id"] if file == sound["file"] else sound["id"] + ":" + file
+        data = self._ready.get(key)
         if data is None:
-            if not os.path.isfile(self.file(sound)):
+            path = os.path.join(self._folder, file)
+            if not os.path.isfile(path):
                 raise SoundError("its file is gone")
-            data = self._ready[sound["id"]] = read(self.file(sound))
+            data = self._ready[key] = read(path)
             while len(self._ready) > 1 and sum(d.nbytes for d in self._ready.values()) > REMEMBERED:
                 self._ready.popitem(last=False)
-        self._ready.move_to_end(sound["id"])
+        self._ready.move_to_end(key)
         return data
+
+    @staticmethod
+    def own_sound(sound):
+        """Does the sound of its video play, from another file than its own? (Then it's all of it, as the video is.)"""
+        return bool(sound.get("video") and sound.get("video_sound") == "own" and sound.get("video_audio")
+                    and sound["video_audio"] != sound["file"])
+
+    def video_from(self, sound):
+        """Seconds into its video where it begins: where its sound begins, if that's the video's own."""
+        same = sound.get("video_audio") == sound["file"] and sound.get("video_sound", "own") != "none"
+        return float(sound["start"]) if sound.get("video") and same else 0.0
 
     def to_play(self, sound):
         """(the part of it that plays, how loud). A quiet sound can be made louder, but never so that it distorts."""
-        data = self.whole(sound)
-        data = data[int(sound["start"] * RATE):int(sound["end"] * RATE) if sound["end"] else None]
+        if sound.get("video") and sound.get("video_sound") == "none":       # (silence, as long as the video)
+            return np.zeros((max(1, int(float(sound.get("video_length") or 1) * RATE)), 2), np.float32), 0.0
+        if self.own_sound(sound):
+            data = self.whole(sound, sound["video_audio"])
+        else:
+            data = self.whole(sound)
+            data = data[int(sound["start"] * RATE):int(sound["end"] * RATE) if sound["end"] else None]
         gain = sound["volume"]
         if gain > 1 and len(data):
             gain = min(gain, max(1.0, 1 / max(1e-6, float(np.abs(data).max()))))
@@ -168,6 +187,52 @@ class Sounds:
         return None
 
     # ------------------------------------------------------------ changing
+    def add_video(self, path, group="", name=""):
+        """Make a sound of a whole video, with the video in its alert. Not on the app's thread: returns the sound, which isn't in the list
+        yet (see keep_video). Raises SoundError."""
+        from . import video
+        try:
+            if os.path.getsize(path) > BIGGEST * 8:
+                raise SoundError("it's too big")
+            made = video.make(path, self._folder)
+            if not made["video_audio"]:         # (no sound in it: a silent one, so it plays like the others)
+                made["video_audio"] = f"video-{uuid.uuid4().hex[:12]}.flac"
+                from . import media
+                try:
+                    media.save(np.zeros((max(1, int(made["video_length"] * RATE)), 2), np.float32),
+                               os.path.join(self._folder, made["video_audio"]))
+                except SoundError:
+                    self._delete(*video.files(made))
+                    raise
+            data = read(os.path.join(self._folder, made["video_audio"]))
+        except OSError as exc:
+            raise SoundError(exc.strerror or "it can't be read") from None
+        sid = uuid.uuid4().hex[:12]
+        sound = {"id": sid, "file": made["video_audio"], "name": name or name_of(path), "group": group, "volume": 1.0, "often": "often",
+                 "start": 0.0, "end": 0.0, "length": round(len(data) / RATE, 3), **made, "video_shows": "box", "video_sound": "own",
+                 "box": ""}
+        return sound, data
+
+    def keep_video(self, sound, data):
+        """Put a sound of add_video() with the others (on the app's thread)."""
+        self._ready[sound["id"]] = data
+        self.all.append(sound)
+
+    def set_video(self, sound, made):
+        """Give it another video (made by video.make, its files are in the folder already), or none (None)."""
+        from . import video
+        old = [file for file in video.files(sound) if file != sound["file"]]
+        for key in ("video", "video_audio", "video_still", "video_length"):
+            sound.pop(key, None)
+        if made:
+            sound.update(made)
+            sound.setdefault("video_shows", "box")
+            sound["video_sound"] = sound.get("video_sound") if sound.get("video_sound") in ("file", "none") else "file"
+        for key in list(self._ready):
+            if key.startswith(sound["id"] + ":"):
+                self._ready.pop(key)
+        self._delete(*(file for file in old if file not in video.files(sound)))
+
     def add(self, path, group=""):
         """Copy a file and make it a sound. Returns the sound, or None if it's there already. Raises SoundError."""
         try:
@@ -206,7 +271,11 @@ class Sounds:
     def remove(self, sound):
         self._ready.pop(sound["id"], None)
         self._plugin.settings["sounds"] = [s for s in self.all if s["id"] != sound["id"]]
-        self._delete(sound["file"], sound.get("picture"))
+        from . import video
+        self._delete(*{sound["file"], sound.get("picture"), *video.files(sound)})
+        for key in list(self._ready):
+            if key.startswith(sound["id"] + ":"):
+                self._ready.pop(key)
         self._plugin.save()
         for shelf in self._plugin.channel.shelves:
             shelf.sound_gone(sound)

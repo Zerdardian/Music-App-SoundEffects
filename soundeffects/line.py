@@ -186,15 +186,18 @@ class Line:
         self._plugin.texts.count(item.sound)
         seconds, longest = len(data) / self._plugin.rate, self._plugin.settings["longest"]
         alert, wait = self._plugin.alert.show(item, min(seconds, longest) if longest else seconds)
-        if not wait:
+        if not wait and not self._plugin.alert.waits(alert):
             return self._start(item, alert) is not None
         rolling = self._rolling = (item, alert)
 
         def rolled():
-            if self._rolling is rolling:        # (not stopped meanwhile)
+            # (A video in OBS: the sound waits until OBS has it, so they begin together.)
+            if self._rolling is rolling and self._plugin.alert.waits(alert):
+                self._api.after(STEP // 2, rolled)
+            elif self._rolling is rolling:      # (not stopped meanwhile)
                 self._rolling = None
                 self._start(item, alert)
-        self._api.after(int(wait * 1000), rolled)
+        self._api.after(int(wait * 1000) or STEP // 2, rolled)
         self._tick()
         self._changed()
         return True

@@ -76,6 +76,9 @@ DEFAULTS = {
     "alert_gold": True,     # rare ones are gold
     "alert_bits": True,     # say how many Bits it was
     "alert_who": True,      # say who it was
+    "boxes": [],            # the sources in OBS for the alerts: [{"number", "name", "look"}], see video.py ([]: only the first one)
+    "box_video": 1,         # the box of sounds with a video,
+    "box_other": 1,         # and of the others (a sound can choose its own)
 }
 
 

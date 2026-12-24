@@ -2,7 +2,9 @@
 (its variation) and what it says."""
 
 import os
+import time
 
+from . import video
 from .texts import KINDS as HOW
 from .texts import kind_of
 
@@ -14,12 +16,14 @@ ANY = "any"                     # a different variation each time
 VARIATIONS = {"card": "Card", "unlocked": "Unlocked", "bubble": "Speech bubble", "banner": "Banner", "letters": "Big letters",
               "line": "News line"}
 SIGNS = {"chosen": "♪", "rolled": "⚄", "rare": "★"}
+READY = 4.0                     # seconds that a sound waits at most until OBS has its video
 
 
 class Alert:
     def __init__(self, plugin):
         self.plugin, self.api = plugin, plugin.api
         self._last = None               # the alerts of the OBS plugin that know our look
+        self._videos = {}               # the number of an alert with a video -> when it was shown
         self._look()
 
     @property
@@ -41,6 +45,50 @@ class Alert:
             settings = self.plugin.settings
             self._last.set_look(settings["alert_size"], settings["alert_from"])
             self._last.examples = self._examples
+            if hasattr(self._last, "name_boxes"):
+                self._last.name_boxes({str(box["number"]): box["name"] for box in self.boxes})
+
+    # ------------------------------------------------------------ boxes
+    @property
+    def boxes(self):
+        """[{"number", "name", "look"}], the first one always."""
+        boxes = self.plugin.settings["boxes"]
+        return boxes if any(box["number"] == 1 for box in boxes) else [*video.BOXES, *boxes]
+
+    @property
+    def has_boxes(self):
+        """Can the OBS overlay plugin show more than one box? (An older one can't.)"""
+        return hasattr(self.obs, "box_link")
+
+    def box(self, number):
+        return next((box for box in self.boxes if box["number"] == number), self.boxes[0])
+
+    def box_of(self, sound):
+        """The box that shows its alert."""
+        settings, own = self.plugin.settings, sound.get("box")
+        number = int(own) if str(own).isdecimal() and any(box["number"] == int(own) for box in self.boxes) else \
+            settings["box_video" if video.has(sound) else "box_other"]
+        return self.box(number)
+
+    def box_open(self, box):
+        """Is this box open in OBS now?"""
+        obs = self.obs
+        return obs is not None and (obs.box_watched(str(box["number"])) if self.has_boxes else box["number"] == 1 and obs.watched)
+
+    def video_file(self, sound):
+        """The path of its video, if it has one that's there."""
+        path = os.path.join(self.api.data_dir, sound["video"]) if video.has(sound) else ""
+        return path if path and os.path.isfile(path) else None
+
+    def waits(self, number):
+        """Does the sound of this alert still wait until OBS has its video?"""
+        began = self._videos.get(number)
+        if began is None:
+            return False
+        if self.obs is None or self.obs.ready(number) or time.monotonic() - began > READY:
+            self._videos.pop(number, None)
+            return False
+        return True
 
     def _examples(self):
         """The sounds, for the page with the user's CSS."""
@@ -74,7 +122,7 @@ class Alert:
         """Show it for a sound that's about to play for this long. Returns (its number or 0, seconds to wait before the
         sound, as names roll by first)."""
         obs = self.obs
-        if obs is None or not obs.watched or not self._wanted(item.source):
+        if obs is None or not self.box_open(self.box_of(item.sound)) or not self._wanted(item.source):
             return 0, 0
         return self._show(obs, item.sound, item.who, kind_of(item.sound, item.rolled), seconds, item.bits)
 
@@ -94,10 +142,22 @@ class Alert:
         if kind != "chosen" and settings["alert_roll"] and settings["alert_size"] != "small":
             roll = sounds.mixed([s["name"] for s in sounds.all if s["id"] != sound["id"]])[:12]
         gold = kind == "rare" and settings["alert_gold"]
+        box, film, extra = self.box_of(sound), None, {}
+        variation = box["look"] if box["look"] not in ("", "only") else self.variation(sound, kind, bits)
+        if self.has_boxes:
+            film = self.video_file(sound)
+            if film:
+                start = sounds.video_from(sound)
+                seconds = max(seconds, float(sound.get("video_length") or 0) - start)
+                extra = {"video": film, "only_video": box["look"] == "only" or box["look"] == "" and sound.get("video_shows") == "only",
+                         "video_from": start}
+            extra["box"] = str(box["number"])
         number = obs.show(sound["name"], text, who, SIGNS["rolled" if kind == "rare" and not gold else kind], self.picture(sound),
                           self.color(sound), max(seconds, settings["alert_least"]), roll, gold,
-                          variation=self.variation(sound, kind, bits), group=sound["group"],
-                          bits=bits, show_bits=settings["alert_bits"])
+                          variation=variation if variation in self.variations else "card", group=sound["group"],
+                          bits=bits, show_bits=settings["alert_bits"], **extra)
+        if film:
+            self._videos[number] = time.monotonic()
         return number, obs.roll if roll else 0
 
     def preview(self):
@@ -111,8 +171,8 @@ class Alert:
             self.obs.end(number)
 
     def picture(self, sound):
-        """(bytes, kind) of the picture that the user chose for a sound, or None."""
-        file = sound.get("picture")
+        """(bytes, kind) of the picture that the user chose for a sound, or None. With a video: its first picture."""
+        file = sound.get("video_still") if video.has(sound) else sound.get("picture")
         try:
             if file:
                 # (A path that isn't kept yet comes from the window of a sound.)

@@ -4,11 +4,11 @@ points, Power-ups (for Bits), Chat commands, Texts (for chat and the alert) and 
 import os
 import tkinter as tk
 import webbrowser
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 import numpy as np
 
-from . import streamdeck
+from . import streamdeck, video
 from .alert import ANY
 from .channel import command
 from .output import RATE, devices
@@ -508,6 +508,7 @@ class SettingsPages:
         self.copy_button.pack(side="right", padx=8)
         self.alert_link = self.entry(row, 20)
         self.alert_link.pack(side="left", fill="x", expand=True, ipady=4)
+        self._boxes_part(page)
 
         self._head(page, "HOW IT LOOKS")
         self.looks = {}
@@ -532,6 +533,141 @@ class SettingsPages:
         self._note(page, "A sound can have its own variation, picture, colour and texts: right-click its tile › Settings. The alert has the style and "
                          "colours of your song overlay. Its CSS is on OBS overlay › Styling › The alerts: you can make your own "
                          "variations there.", top=8)
+
+    # ------------------------------------------------------------ boxes
+    def _boxes_part(self, page):
+        """More than one source in OBS, each with its own alerts: such as one for videos in the middle."""
+        self._head(page, "BOXES: ONE BROWSER SOURCE IN OBS EACH")
+        c = self.colors
+        table = self.box_table = ttk.Treeview(page, columns=("number", "name", "link", "look"), show="headings", height=4,
+                                              selectmode="browse")
+        for column, text, wide in (("number", "#", 34), ("name", "Name", 110), ("link", "Link for OBS", 270), ("look", "Look", 150)):
+            table.heading(column, text=text, anchor="w")
+            table.column(column, width=wide, stretch=column == "link", anchor="w")
+        table.pack(fill="x")
+        table.bind("<<TreeviewSelect>>", lambda e: self._box_picked())
+        row = ttk.Frame(page)
+        row.pack(fill="x", pady=(8, 0))
+        self.box_buttons = {}
+        for key, text, command in (("copy", "Copy link", self._copy_box), ("add", "Add a box", self._add_box),
+                                   ("rename", "Rename…", self._rename_box), ("remove", "Remove", self._remove_box)):
+            button = self.box_buttons[key] = ttk.Button(row, text=text, takefocus=0, command=command)
+            button.pack(side="left", padx=(0, 8))
+        self.box_open = tk.Label(row, bg=c["BG"], fg=c["MUTED"], font=("Segoe UI", 9))
+        self.box_open.pack(side="right")
+        row = self._row(page, "Look of the chosen box", top=8)
+        self.box_look = ttk.Combobox(row, state="readonly", width=32)
+        self.box_look.pack(side="right")
+        self.box_look.bind("<<ComboboxSelected>>", lambda e: (self.box_look.selection_clear(), self._box_look_chosen()))
+        self.box_rules = {}
+        for setting, text in (("box_video", "Sounds with a video go to"), ("box_other", "Other sounds go to")):
+            box = self.box_rules[setting] = ttk.Combobox(self._row(page, text), state="readonly", width=32)
+            box.pack(side="right")
+            box.bind("<<ComboboxSelected>>", lambda e, s=setting: (e.widget.selection_clear(), self._box_rule_chosen(s)))
+        self.box_note = self._note(page, "A sound can choose its own box in its window (tab Alert and texts). The link may use the name "
+                                         "too: ?box=videos. Each box shows its own alerts; the sounds still wait for their turn.")
+        self._fill_boxes()
+
+    def _box_list(self):
+        return [dict(box) for box in self.plugin.alert.boxes]
+
+    def _keep_boxes(self, boxes):
+        self.plugin.change(boxes=boxes)
+        self.plugin.alert.changed()
+        self._fill_boxes()
+
+    def _picked_box(self):
+        picked = self.box_table.selection()
+        number = int(picked[0]) if picked else 1
+        return next((box for box in self._box_list() if box["number"] == number), self._box_list()[0])
+
+    def _look_names(self):
+        known = self.plugin.alert.variations
+        return {**video.LOOKS, **known}
+
+    def _fill_boxes(self):
+        alert, table = self.plugin.alert, self.box_table
+        obs, looks = alert.obs, self._look_names()
+        picked = table.selection()
+        table.delete(*table.get_children())
+        boxes = self._box_list()
+        for box in boxes:
+            link = obs.box_link(str(box["number"])) if alert.has_boxes else "(needs a newer player)" if obs is not None else ""
+            table.insert("", "end", iid=str(box["number"]), values=(box["number"], box["name"], link, looks.get(box["look"], box["look"])))
+        table.selection_set(picked if picked and table.exists(picked[0]) else ("1",))
+        names = [f"{box['number']} · {box['name']}" for box in boxes]
+        for setting, combo in self.box_rules.items():
+            combo.configure(values=names)
+            now = self.plugin.settings[setting]
+            combo.current(next((i for i, box in enumerate(boxes) if box["number"] == now), 0))
+        on = [str(box["number"]) for box in boxes if alert.box_open(box)]
+        self.box_open.configure(text=("● " + " and ".join([", ".join(on[:-1]), on[-1]] if len(on) > 1 else on) + " open in OBS") if on
+                                else "None open in OBS now" if obs is not None else "",
+                                fg=self.colors["ACCENT" if on else "MUTED"])
+        self._box_picked()
+
+    def _box_picked(self):
+        box, names = self._picked_box(), self._look_names()
+        self.box_look.configure(values=list(names.values()))
+        self.box_look.current(list(names).index(box["look"]) if box["look"] in names else 0)
+        usable = self.plugin.alert.has_boxes
+        self.box_buttons["copy"].state(["!disabled" if usable else "disabled"])
+        self.box_buttons["add"].state(["!disabled" if usable and len(self._box_list()) < 9 else "disabled"])
+        for key in ("rename", "remove"):
+            self.box_buttons[key].state(["!disabled" if usable and (key == "rename" or box["number"] != 1) else "disabled"])
+
+    def _copy_box(self):
+        box, obs = self._picked_box(), self.plugin.alert.obs
+        if obs is not None and self.plugin.alert.has_boxes:
+            self.win.clipboard_clear()
+            self.win.clipboard_append(obs.box_link(str(box["number"])))
+            self.box_buttons["copy"].configure(text="Copied")
+            self.win.after(1500, lambda: self.box_buttons["copy"].winfo_exists() and self.box_buttons["copy"].configure(text="Copy link"))
+
+    def _ask_name(self, title, now=""):
+        name = simpledialog.askstring(title, "Its name (the link can use it too):", initialvalue=now, parent=self.win)
+        name = " ".join((name or "").split())[:24]
+        if name and any(box["name"].casefold() == name.casefold() and box["name"] != now for box in self._box_list()):
+            messagebox.showinfo(title, f"There's a box called “{name}” already.", parent=self.win)
+            return ""
+        return name
+
+    def _add_box(self):
+        boxes = self._box_list()
+        number = next(n for n in range(2, 100) if all(box["number"] != n for box in boxes))
+        name = self._ask_name("Add a box", "Videos" if number == 2 else f"Box {number}")
+        if name:
+            self._keep_boxes(boxes + [{"number": number, "name": name, "look": "only" if number == 2 else ""}])
+            self.box_table.selection_set((str(number),))
+
+    def _rename_box(self):
+        box = self._picked_box()
+        name = self._ask_name("Rename the box", box["name"])
+        if name:
+            self._keep_boxes([{**one, "name": name} if one["number"] == box["number"] else one for one in self._box_list()])
+
+    def _remove_box(self):
+        box = self._picked_box()
+        if box["number"] == 1 or not messagebox.askyesno("Remove the box", f"Remove box {box['number']} · {box['name']}? Its sounds go to "
+                                                         "the box of the rules.", parent=self.win):
+            return
+        settings = self.plugin.settings
+        for setting in ("box_video", "box_other"):
+            if settings[setting] == box["number"]:
+                settings[setting] = 1
+        for sound in self.plugin.sounds.all:
+            if str(sound.get("box") or "") == str(box["number"]):
+                sound["box"] = ""
+        self._keep_boxes([one for one in self._box_list() if one["number"] != box["number"]])
+
+    def _box_look_chosen(self):
+        box, names = self._picked_box(), list(self._look_names())
+        look = names[self.box_look.current()]
+        self._keep_boxes([{**one, "look": look} if one["number"] == box["number"] else one for one in self._box_list()])
+
+    def _box_rule_chosen(self, setting):
+        boxes = self._box_list()
+        self.plugin.change(**{setting: boxes[self.box_rules[setting].current()]["number"]})
 
     def _fill_looks(self):
         """The variations can be different ones: the user makes them in the OBS overlay plugin."""
@@ -635,6 +771,7 @@ class SettingsPages:
         self._show_words()
         self._show_link()
         self._fill_looks()
+        self._fill_boxes()
 
 
 class ShelfList:

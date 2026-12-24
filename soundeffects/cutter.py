@@ -9,7 +9,7 @@ from tkinter import filedialog, ttk
 
 import numpy as np
 
-from . import media
+from . import media, video
 from .output import RATE
 from .sounds import LONGEST, SoundError, name_of, without_silence
 
@@ -43,8 +43,10 @@ def moment(text):
 
 
 class Cutter:
-    def __init__(self, plugin, group=None, path=None, song=None):
-        """path: start with this file; song: it's one of the player ({"title", "artist", "path"})."""
+    def __init__(self, plugin, group=None, path=None, song=None, keep_picture=False):
+        """path: start with this file; song: it's one of the player ({"title", "artist", "path"}); keep_picture: of a video, see
+        the tick “Keep the picture”."""
+        self._keep_first = keep_picture
         self.plugin, self.api, self.colors = plugin, plugin.api, plugin.api.colors()
         self.path = self.song = None
         self.length, self.video = 0.0, False
@@ -218,6 +220,10 @@ class Cutter:
         self.kind.configure(text=f"{'video' if self.video else song and song['artist'] or 'audio'}, {clock(self.length, False)}")
         self._photo = None
         self.view.configure(image="", text="" if self.video else "♪")
+        if self.video:
+            self.keep_tick.pack(anchor="w", pady=(8, 0), before=self.taken_head)
+        else:
+            self.keep_tick.pack_forget()
         self.chooser.pack_forget()
         self.cut.pack(fill="both", expand=True)
         self._name()
@@ -271,7 +277,11 @@ class Cutter:
         box.pack_propagate(False)
         self.view = tk.Label(box, bg=c["PANEL"], fg=c["MUTED"], font=("Segoe UI", 30))
         self.view.pack(fill="both", expand=True)
-        ttk.Label(side, text="TAKEN FROM THIS FILE", style="Section.TLabel").pack(anchor="w", pady=(12, 6))
+        self.keep_picture = tk.BooleanVar(self.win, self._keep_first)
+        self.keep_tick = ttk.Checkbutton(side, text="Keep the picture: the video plays in its alert", variable=self.keep_picture, takefocus=0)
+        self.keep_tick.pack(anchor="w", pady=(8, 0))
+        self.taken_head = ttk.Label(side, text="TAKEN FROM THIS FILE", style="Section.TLabel")
+        self.taken_head.pack(anchor="w", pady=(12, 6))
         self.taken_box = ttk.Frame(side)
         self.taken_box.pack(fill="x")
 
@@ -610,6 +620,7 @@ class Cutter:
         self.add_button.state(["disabled"])
         name, group = " ".join(self.name.get().split())[:60] or self._title[:60], self.groups[self.group.current()]
         source, start, end = self.path, self.start, self.end
+        picture = self.video and self.keep_picture.get()
 
         def write(data):
             folder = tempfile.TemporaryDirectory(prefix="soundeffects-")
@@ -629,10 +640,25 @@ class Cutter:
                     self.plugin.save()
                     if self.plugin.window is not None:
                         self.plugin.window.fill()
-                if self.win.winfo_exists():         # (it's added as well if the window was closed right after the click)
+                if sound is not None and picture:   # (and its video, which takes a moment more)
+                    self._background("video", lambda: video.make(source, self.api.data_dir, start, end, sound=False),
+                                     lambda made, why: self._with_video(sound, made, why, name, source, start, end), always=True)
+                elif self.win.winfo_exists():       # (it's added as well if the window was closed right after the click)
                     self._added(name, source, start, end, sound, why)
             self._background("save", lambda: media.save(data, path), written, always=True)
         self._with(start, end, write)
+
+    def _with_video(self, sound, made, why, name, source, start, end):
+        if made and sound in self.plugin.sounds.all:
+            self.plugin.sounds.set_video(sound, {**made, "video_audio": sound["file"]})
+            sound["video_sound"] = "own"
+            self.plugin.save()
+            if self.plugin.window is not None:
+                self.plugin.window.fill()
+        if self.win.winfo_exists():
+            self._added(name, source, start, end, sound, "")
+            if why:
+                self._tell(f"“{name}” is with your sounds, but without its video: {why}.", True)
 
     def _added(self, name, source, start, end, sound, why):
         self._ready()

@@ -9,8 +9,10 @@ from .cutter import Cutter
 from .editor import SoundEditor
 from .slider import Slider
 from .sounds import COLORS, EXTENSIONS, LONGEST, SoundError, Sounds, files_in
+from .videowindow import AddVideo
 
 TILE, HIGH, GAP = 168, 88, 8        # the least width of a tile, its height, and the space between two
+STILL = (48, 27)                    # of the first picture of a video, on its tile
 DRAG = 8                            # pixels before a click becomes dragging
 GOLD, VIOLET, BITS = "#e0b040", "#9b7fe0", "#c77dff"
 
@@ -26,6 +28,7 @@ class SoundsWindow:
         self.group = None               # the one that's shown, None: all
         self._shown = []                # the sounds on the tiles
         self._boxes = {}                # id -> (x, y, width) of its tile
+        self._stills = {}               # the first picture of a video, on its tile: file -> PhotoImage
         self._adding = []               # files that still have to be added
         self._press = None              # (sound, x, y) of the mouse button
         self._dragging = False
@@ -221,11 +224,14 @@ class SoundsWindow:
             self._boxes[sound["id"]] = (x, y, wide)
             c.create_rectangle(x, y, x + wide, y + HIGH, fill=colors["PANEL"], outline="", tags=(tag, "box" + sound["id"]))
             c.create_rectangle(x, y, x + 4, y + HIGH, fill=sounds.color(sound) or colors["TRACK_BG"], outline="", tags=tag)
+            still = self._still(sound)
+            if still is not None:
+                c.create_image(x + wide - 8, y + 8, image=still, anchor="ne", tags=tag)
             name = c.create_text(x + 15, y + 11, text=sound["name"], anchor="nw", fill=colors["FG"],
-                                 font=("Segoe UI Semibold", 10), width=wide - 26, tags=tag)
+                                 font=("Segoe UI Semibold", 10), width=wide - 26 - (STILL[0] + 6 if still is not None else 0), tags=tag)
             if (c.bbox(name) or (0, 0, 0, 0))[3] > y + 50:      # at most two lines
                 c.itemconfigure(name, text=self._short(sound["name"], wide - 26))
-            c.create_text(x + 15, y + HIGH - 10, text=clock((sound["end"] or sound["length"]) - sound["start"]), anchor="sw",
+            c.create_text(x + 15, y + HIGH - 10, text=("🎬 " if sound.get("video") else "") + clock((sound["end"] or sound["length"]) - sound["start"]), anchor="sw",
                           fill=colors["MUTED"], font=("Segoe UI", 8), tags=tag)
             right, reward, power = x + wide - 11, self.plugin.channel.of(sound), self.plugin.channel.bits.of(sound)
             for text, color in ((f"◆ {power['cost']}" if power and power["on"] else "", BITS),
@@ -249,6 +255,23 @@ class SoundsWindow:
                 self.bar.pack(side="right", fill="y", before=c)
         self.moved()
         self._mark()
+
+    def _still(self, sound):
+        """The first picture of its video, small, or None."""
+        file = sound.get("video_still") if sound.get("video") else ""
+        if not file:
+            return None
+        if file not in self._stills:
+            self._stills[file] = None
+            try:
+                from PIL import Image, ImageTk
+                with Image.open(os.path.join(self.api.data_dir, file)) as image:
+                    image = image.convert("RGB")
+                    image.thumbnail(STILL)
+                self._stills[file] = ImageTk.PhotoImage(image, master=self.win)
+            except Exception:
+                pass
+        return self._stills[file]
 
     def _short(self, text, width):
         """What fits on two lines, more or less."""
@@ -437,13 +460,14 @@ class SoundsWindow:
     # ------------------------------------------------------------ adding
     def _choose(self):
         paths = filedialog.askopenfilenames(parent=self.win, title="Add sounds", filetypes=[
-            ("Sounds", " ".join("*" + e for e in EXTENSIONS)), ("All files", "*.*")])
+            ("Sounds and videos", " ".join("*" + e for e in (*EXTENSIONS, *media.VIDEO))), ("Sounds", " ".join("*" + e for e in EXTENSIONS)),
+            ("All files", "*.*")])
         if paths:
             self.drop_files(list(paths))
 
-    def cut(self, path=None):
-        """Take a sound out of a longer file."""
-        return Cutter(self.plugin, self.group, path)
+    def cut(self, path=None, keep_picture=False):
+        """Take a sound out of a longer file. keep_picture: tick “Keep the picture” for a video."""
+        return Cutter(self.plugin, self.group, path, keep_picture=keep_picture)
 
     @staticmethod
     def _is_long(path):
@@ -457,7 +481,10 @@ class SoundsWindow:
         longer = next((path for path in paths if self._is_long(path)), None)
         if longer:
             paths = [path for path in paths if path != longer]
-            self.api.after(1, lambda: self.cut(longer))
+            if os.path.splitext(longer)[1].lower() in media.VIDEO and media.there():      # (a sound with its video, or a part of it)
+                self.api.after(1, lambda: AddVideo(self.plugin, self, longer, self.group))
+            else:
+                self.api.after(1, lambda: self.cut(longer))
             if not paths:
                 return
         files = files_in(paths)

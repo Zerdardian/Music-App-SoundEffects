@@ -8,6 +8,7 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 import numpy as np
 from PIL import Image, ImageTk
 
+from . import media, video
 from .alert import ANY, BIGGEST, KINDS, SIGNS
 from .channel import command
 from .output import RATE
@@ -21,10 +22,11 @@ from .texts import ALERT, CHAT, kind_of
 
 WIDE, HIGH = 500, 70            # of the drawing of the sound
 SHORTEST = 0.05                 # seconds that stay between the edges
-SIZE = (900, 560)               # of the window
+SIZE = (900, 740)               # of the window
 THUMB = 32                      # pixels of its picture
 TABS = ("Sound", "Alert and texts", "Viewers")
 VIEW = (320, 102)               # of the drawing of its alert
+FILM = (64, 36)                 # of the first picture of its video
 
 
 class SoundEditor:
@@ -202,6 +204,7 @@ class SoundEditor:
         ttk.Button(row, text="Choose…", takefocus=0, command=self._choose_color).pack(side="right", padx=6)
         self.color_box = tk.Frame(row, width=32, height=22)
         self.color_box.pack(side="right", padx=6)
+        self._video_part(page)
         self._head(page, "ITS OWN TEXTS, ONE ON EACH LINE", top=8)
         self.own_texts = {}
         for where, text, key in ((ALERT, "In the alert, under the name", "texts"), (CHAT, "In Twitch chat", "says")):
@@ -239,10 +242,156 @@ class SoundEditor:
         self._use_color(self._own_color)
         self.name.bind("<FocusOut>", lambda e: self._show_css())
 
+    # ------------------------------------------------------------ its video
+    def _video_part(self, page):
+        sound, colors = self.sound, self.colors
+        self._head(page, "VIDEO", top=6)
+        self._video = {key: sound[key] for key in ("video", "video_audio", "video_still", "video_length") if sound.get(key)} or None
+        self._made = []                 # files of videos that were chosen here, and not kept (yet)
+        row = ttk.Frame(page)
+        row.pack(fill="x", pady=(0, 8))
+        self.film = tk.Label(row, bg=colors["PANEL"], fg=colors["MUTED"], text="🎬", font=("Segoe UI", 12), width=6)
+        self.film.pack(side="left")
+        self.film_words = ttk.Label(row, style="Muted.TLabel", wraplength=230, justify="left")
+        self.film_words.pack(side="left", padx=10)
+        self.no_video = ttk.Button(row, text="None", takefocus=0, command=lambda: self._use_video(None))
+        self.no_video.pack(side="right")
+        self.choose_video = ttk.Button(row, text="Choose…", takefocus=0, command=self._choose_video)
+        self.choose_video.pack(side="right", padx=6)
+        self.shows = ttk.Combobox(self._row(page, "Shows"), state="readonly", width=32, values=list(video.SHOWS.values()))
+        self.shows.current(list(video.SHOWS).index(sound.get("video_shows") if sound.get("video_shows") in video.SHOWS else "box"))
+        self.shows.pack(side="right")
+        self.its_sound = ttk.Combobox(self._row(page, "Its sound"), state="readonly", width=32)
+        self.its_sound.pack(side="right")
+        boxes = self.plugin.alert.boxes
+        self.box_numbers = [""] + [str(box["number"]) for box in boxes]
+        self.box_choice = ttk.Combobox(self._row(page, "Box"), state="readonly", width=32,
+                                       values=["As the rules say"] + [f"{box['number']} · {box['name']}" for box in boxes])
+        now = str(sound.get("box") or "")
+        self.box_choice.current(self.box_numbers.index(now) if now in self.box_numbers else 0)
+        self.box_choice.pack(side="right")
+        self.box_words = ttk.Label(page, style="Muted.TLabel", wraplength=480, justify="left")
+        self.box_words.pack(anchor="w")
+        for box in (self.shows, self.its_sound, self.box_choice):
+            box.bind("<<ComboboxSelected>>", lambda e: (e.widget.selection_clear(), self._show_video()))
+        self._show_video()
+
+    def _sound_choices(self):
+        """[(id, name)] of what can be heard with the video."""
+        name = os.path.splitext(self.sound["file"])[1][1:].upper() or "sound"
+        own = self._video and self._video.get("video_audio")
+        same = own == self.sound["file"]
+        choices = [("own", video.SOUNDS["own"])] if own else []
+        if not same:
+            choices.append(("file", f"This sound file ({name}), video silent"))
+        return choices + [("none", video.SOUNDS["none"])]
+
+    def _show_video(self):
+        """What the part about its video says now."""
+        has, alert = self._video is not None, self.plugin.alert
+        now = self._sound_choice() if hasattr(self, "_sound_ids") else self.sound.get("video_sound", "own")
+        choices = self._sound_choices()
+        self._sound_ids = [one for one, _ in choices]
+        self.its_sound.configure(values=[name for _, name in choices])
+        self.its_sound.current(self._sound_ids.index(now) if now in self._sound_ids else 0)
+        self._film = None
+        if has:
+            still = os.path.join(self.plugin.api.data_dir, self._video.get("video_still", ""))
+            try:
+                with Image.open(still) as image:
+                    image = image.convert("RGB")
+                    image.thumbnail(FILM)
+                self._film = ImageTk.PhotoImage(image, master=self.win)
+            except Exception:
+                pass
+            seconds = float(self._video.get("video_length") or 0)
+            size = os.path.getsize(os.path.join(self.plugin.api.data_dir, self._video["video"])) \
+                if os.path.isfile(os.path.join(self.plugin.api.data_dir, self._video["video"])) else 0
+            big = f"{size / 1e6:.1f} MB" if size >= 100_000 else f"{max(1, round(size / 1000))} KB"
+            self.film_words.configure(text=f"{round(seconds)} second{'s' * (round(seconds) != 1)} · {big}")
+        else:
+            self.film_words.configure(text="None. Choose an MP4 (or another video): it plays in the alert in OBS.")
+        self.film.configure(image=self._film or "", text="" if self._film else "🎬", width=0 if self._film else 6)
+        self.no_video.state(["!disabled" if has else "disabled"])
+        for box in (self.shows, self.its_sound):
+            box.state(["readonly", "!disabled"] if has else ["disabled"])
+        if hasattr(self, "_thumb"):          # (the picture row is made before this, its picture after)
+            self.thumb.configure(text="Not used while there is a video" if has else "" if self._thumb else "The sign ♪",
+                                 image="" if has else self._thumb or "")
+        box = alert.box_of({**self.sound, "video": "1" if has else "", "box": self.box_numbers[self.box_choice.current()]})
+        if alert.obs is None:
+            words = "This needs the OBS overlay plugin: turn it on in Settings › Plugins."
+        elif not alert.has_boxes:
+            words = "Videos need a newer player: update it in Settings › About."
+        elif not alert.box_open(box):
+            words = f"Box {box['number']} · {box['name']} isn't open in OBS now: then only the sound plays. Its link is in Settings › " \
+                    "Sound effects › Alert in OBS."
+        else:
+            words = f"Its alert shows in box {box['number']} · {box['name']}."
+        self.box_words.configure(text=words, foreground=self.colors["MUTED"] if alert.box_open(box) else RED)
+        self._draw_alert()
+
+    def _sound_choice(self):
+        at = self.its_sound.current()
+        return self._sound_ids[at] if 0 <= at < len(self._sound_ids) else "own"
+
+    def _choose_video(self):
+        if not media.there():
+            messagebox.showinfo("Video", "This needs ffmpeg, a free program that reads videos. Add a sound “From a longer file…” to see how "
+                                "to get it.", parent=self.win)
+            return
+        path = filedialog.askopenfilename(parent=self.win, title="Video for the alert", filetypes=[
+            ("Videos", " ".join("*" + kind for kind in media.VIDEO))])
+        if not path:
+            return
+        self.choose_video.state(["disabled"])
+        self.film_words.configure(text="Making the video ready for OBS…")
+        folder = self.plugin.api.data_dir
+
+        def careful():
+            try:
+                return video.make(path, folder), ""
+            except SoundError as exc:
+                return None, str(exc)
+
+        def made(result, error):
+            made, why = result if error is None else (None, "something went wrong")
+            if made:
+                self._made += video.files(made)
+            if not self.win.winfo_exists():
+                self._forget_made()
+                return
+            self.choose_video.state(["!disabled"])
+            if why:
+                self._show_video()
+                messagebox.showinfo("Video", f"This video can't be used: {why}.", parent=self.win)
+            else:
+                self._use_video(made)
+        self.plugin.api.run_in_background(careful, made)
+
+    def _use_video(self, made):
+        self._video = made
+        self._show_video()
+
+    def _forget_made(self, keep=()):
+        for file in self._made:
+            if file not in keep:
+                try:
+                    os.remove(os.path.join(self.plugin.api.data_dir, file))
+                except OSError:
+                    pass
+        self._made = []
+
     def _now(self):
         """The sound as it's in the window, without keeping it."""
-        return {**self.sound, **self._values(), "variation": self.looks[self.look.current()], "color": self._own_color,
-                "picture": self._picture, "texts": self.own_texts[ALERT].get(), "says": self.own_texts[CHAT].get()}
+        sound = {**self.sound, **self._values(), "variation": self.looks[self.look.current()], "color": self._own_color,
+                 "picture": self._picture, "texts": self.own_texts[ALERT].get(), "says": self.own_texts[CHAT].get()}
+        if hasattr(self, "box_choice"):
+            for key in ("video", "video_audio", "video_still", "video_length"):
+                sound.pop(key, None)
+            sound.update(self._video or {}, video_shows=list(video.SHOWS)[self.shows.current()], video_sound=self._sound_choice(),
+                         box=self.box_numbers[self.box_choice.current()])
+        return sound
 
     def _draw_alert(self):
         """About how it looks in OBS, with one of its texts; and what's said in chat."""
@@ -331,7 +480,8 @@ class SoundEditor:
                     return
                 path = ""
         self._picture = path
-        self.thumb.configure(image=self._thumb or "", text="" if self._thumb else "The sign ♪")
+        has = getattr(self, "_video", None) is not None
+        self.thumb.configure(image="" if has else self._thumb or "", text="Not used while there is a video" if has else "" if self._thumb else "The sign ♪")
         self.no_picture.state(["!disabled" if path else "disabled"])
         self._draw_alert()
 
@@ -440,8 +590,17 @@ class SoundEditor:
         if wrong:
             self.wrong.configure(text=wrong)
             return False
+        old = {key: sound.get(key) for key in ("video", "video_audio", "video_still", "video_length")}
+        if (self._video or {}).get("video") != old["video"]:
+            self.plugin.sounds.set_video(sound, self._video)
+        self._forget_made(keep=video.files(sound))
         sound.update(self._values(), command=word, color=self._own_color, variation=self.looks[self.look.current()],
-                     texts=self.own_texts[ALERT].get(), says=self.own_texts[CHAT].get())
+                     texts=self.own_texts[ALERT].get(), says=self.own_texts[CHAT].get(),
+                     video_shows=list(video.SHOWS)[self.shows.current()], video_sound=self._sound_choice(),
+                     box=self.box_numbers[self.box_choice.current()])
+        if not video.has(sound):
+            for key in ("video_shows", "video_sound"):
+                sound.pop(key, None)
         self.plugin.save()
         for one in self.own:
             one.keep()
@@ -458,6 +617,7 @@ class SoundEditor:
     def close(self):
         if self._voice is not None and not self._voice.over:
             self._voice.stop()
+        self._forget_made()
         self.win.destroy()
 
 

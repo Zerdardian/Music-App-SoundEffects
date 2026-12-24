@@ -2,6 +2,20 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.3.0** (2026-12-24)
+- Sounds with a video: add an MP4 (or another video), and choose “A sound with its video”. Its sound plays like every sound, and the
+  video plays in the alert in OBS at the same moment: the sound waits until OBS has the video. An MP3 stays a sound as before.
+  The video is made once into a small MP4 for OBS (at most 2 minutes and 720p); your own file isn't changed. This needs ffmpeg.
+- “Only its sound, a part of it…” opens the window for a part of a longer file, with a new tick “Keep the picture”: the part of the
+  video plays in its alert too.
+- In the window of a sound (tab Alert and texts): a video for any sound (Choose… or None), what it shows (in the alert's box, or only
+  the video), its sound (the video's own, the sound file with the video silent, or no sound) and its box. The window warns when that
+  box isn't open in OBS: then only the sound plays.
+- Boxes: Settings › Sound effects › Alert in OBS has a table of boxes, each one a browser source in OBS with its own link (?box=2) and
+  look. Choose where sounds with a video go and where the others go; a sound can choose its own. Each box shows its own alerts.
+- Tiles of sounds with a video show its first picture, and 🎬 next to the length.
+- Needs Music Player 1.23.0 (OBS overlay 1.9.0).
+
 **1.2.0** (2026-12-24)
 - A plugin for the Stream Deck of its own, “Sound effects”, next to the music keys of Music Player. Settings › Sound installs it (and
   updates it: it comes with Sound effects). Keys: Sound Effect (one sound or a random one; “Press again” while it plays: stop it, play
