@@ -64,11 +64,8 @@ class Alert:
     def box(self, number):
         return next((box for box in self.boxes if box["number"] == number), self.boxes[0])
 
-    def box_of(self, sound, rolled=False):
-        """The box that shows its alert. rolled: picked at random (a random reward or command, the dice): always the main box
-        (the first one); played as itself, its own box (or the one of "Sounds with a video go to" / "Other sounds go to")."""
-        if rolled:
-            return self.box(1)
+    def box_of(self, sound):
+        """The box that shows its alert."""
         settings, own = self.plugin.settings, sound.get("box")
         number = int(own) if str(own).isdecimal() and any(box["number"] == int(own) for box in self.boxes) else \
             settings["box_video" if video.has(sound) else "box_other"]
@@ -140,29 +137,27 @@ class Alert:
         """Show it for a sound that's about to play for this long. Returns (its number or 0, seconds to wait before the
         sound, as names roll by first)."""
         obs = self.obs
-        if obs is None or not self.box_open(self.box_of(item.sound, item.rolled)) or not self._wanted(item.source):
+        if obs is None or not self.box_open(self.box_of(item.sound)) or not self._wanted(item.source):
             return 0, 0
         return self._show(obs, item.sound, item.who, kind_of(item.sound, item.rolled), seconds, item.bits)
 
     def example(self, sound=None, kind=None, bits=0):
-        """One without a sound, to find its place in OBS. Without a sound: one picked at random (in the main box); a sound's own
-        try shows in its own box."""
+        """One without a sound, to find its place in OBS."""
         obs, sounds = self.obs, self.plugin.sounds
         if obs is not None:
-            rolled = sound is None
             if sound is None:
                 sound = sounds.pick() or {"id": "", "name": "Applause", "group": "", "often": "often"}
                 kind = kind or kind_of(sound, True)
-            self._show(obs, sound, "PixelFox", kind or "chosen", 4, bits, rolled)
+            self._show(obs, sound, "PixelFox", kind or "chosen", 4, bits)
 
-    def _show(self, obs, sound, who, kind, seconds, bits=0, rolled=None):
+    def _show(self, obs, sound, who, kind, seconds, bits=0):
         settings, sounds = self.plugin.settings, self.plugin.sounds
         text = self.plugin.texts.alert(sound, kind, bool(who and settings["alert_who"]), bits)
         roll = []
         if kind != "chosen" and settings["alert_roll"] and settings["alert_size"] != "small":
             roll = sounds.mixed([s["name"] for s in sounds.all if s["id"] != sound["id"]])[:12]
         gold = kind == "rare" and settings["alert_gold"]
-        box, film, extra = self.box_of(sound, kind != "chosen" if rolled is None else rolled), None, {}
+        box, film, extra = self.box_of(sound), None, {}
         variation = box["look"] if box["look"] not in video.LOOKS else self.variation(sound, kind, bits)
         if self.has_boxes:
             film, clear = self.video_file(sound), self.clear_file(sound)

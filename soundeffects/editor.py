@@ -391,7 +391,7 @@ class SoundEditor:
             words = f"Box {box['number']} · {box['name']} isn't open in OBS now: then only the sound plays. Its link is in Settings › " \
                     "Sound effects › Alert in OBS."
         else:
-            words = f"Its alert shows in box {box['number']} · {box['name']}" + (" (picked at random: in box 1)." if box["number"] != 1 else ".")
+            words = f"Its alert shows in box {box['number']} · {box['name']}."
         self.box_words.configure(text=words, foreground=self.colors["MUTED"] if alert.box_open(box) else RED)
         self._show_key()
         self._draw_alert()

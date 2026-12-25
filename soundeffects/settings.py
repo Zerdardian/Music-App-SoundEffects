@@ -564,8 +564,7 @@ class SettingsPages:
             box = self.box_rules[setting] = ttk.Combobox(self._row(page, text), state="readonly", width=32)
             box.pack(side="right")
             box.bind("<<ComboboxSelected>>", lambda e, s=setting: (e.widget.selection_clear(), self._box_rule_chosen(s)))
-        self.box_note = self._note(page, "A sound can choose its own box in its window (tab Alert and texts). A sound picked at random "
-                                         "(a random reward or command) always shows in box 1, the main one. The link may use the name "
+        self.box_note = self._note(page, "A sound can choose its own box in its window (tab Alert and texts). The link may use the name "
                                          "too: ?box=videos. Each box shows its own alerts; the sounds still wait for their turn. An alert with a "
                                          "video goes as soon as its video ends (“Stays at least” is for the others).")
         self._head(page, "SOUNDS WITH A VIDEO")
