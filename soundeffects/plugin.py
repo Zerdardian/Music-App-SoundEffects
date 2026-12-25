@@ -47,9 +47,7 @@ DEFAULTS = {
     "points_live": True,    # pause the rewards while not streaming
     "points_break": True,   # and during “Starting soon…” and a break
     "points_blocked": True, # not for viewers that are blocked in the Twitch plugin
-    "say_chosen": False,    # say something in chat when one plays that a viewer chose,
-    "say_rolled": True,     # a random one,
-    "say_rare": True,       # or a rare one. "texts" has what's said, see texts.py
+    # What's said in chat ("chat_texts" and "said") and in the alert ("texts"): see texts.py
     "rising": None,         # those that get more expensive, see rising.py. None: never looked at yet
     "live_at": 0,           # when we last saw that the stream was on
     "powerups": [],         # for Bits, see bits.py

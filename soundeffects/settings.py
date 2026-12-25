@@ -15,9 +15,9 @@ from .output import RATE, devices
 from .shelf import LONGEST_NAME
 from .rising import RiseWindow, short
 from .slider import Slider
+from .chattexts import ChatTexts
 from .textbox import TextBox
 from .texts import ALERT as IN_ALERT
-from .texts import CHAT as IN_CHAT
 from .texts import KINDS, WORDS, standard
 
 PAGES = ("Sound", "Channel points", "Power-ups (Bits)", "Chat commands", "Texts", "Alert in OBS")
@@ -140,7 +140,7 @@ class SettingsPages:
                         highlightcolor=colors["ACCENT"], readonlybackground=colors["PANEL"])
 
     def _keep_texts(self):
-        texts = {where: {kind: self.lists[where, kind].get() for kind in KINDS} for where in (IN_CHAT, IN_ALERT)}
+        texts = {**self.plugin.settings["texts"], IN_ALERT: {kind: self.lists[kind].get() for kind in KINDS}}
         if texts != self.plugin.settings["texts"]:
             self.plugin.change(texts=texts)
         self._keep_word()
@@ -293,7 +293,7 @@ class SettingsPages:
         problem.pack(side="left", padx=10)
         row = ttk.Frame(bottom)
         row.pack(fill="x", pady=(12, 0))
-        ttk.Button(row, text="What's said in chat…", takefocus=0, command=lambda: self.host.show(TEXTS)).pack(side="left")
+        self._said_button(row, "points")
         self._head(bottom, "POINTS BACK")
         self._note(bottom, "Can't a sound play? Then viewers get their points back by themselves: also when you press Stop before it "
                            "was their turn.")
@@ -330,6 +330,9 @@ class SettingsPages:
         ttk.Button(row, text="Add a Power-up", takefocus=0, command=lambda: self.powerups.add()).pack(side="left")
         problem = ttk.Label(row, foreground=RED, wraplength=WIDTH - 140, justify="left")
         problem.pack(side="left", padx=10)
+        row = ttk.Frame(bottom)
+        row.pack(fill="x", pady=(12, 0))
+        self._said_button(row, "bits")
         self._head(bottom, "MADE ON TWITCH YOURSELF")
         self.others_note = self._note(bottom, "")
         self.others = ttk.Frame(bottom)
@@ -401,6 +404,12 @@ class SettingsPages:
         self._choice(page, "chat_wait", "A viewer waits before the next one", WAITS)
         self._note(page, "You and your mods never have to wait. With too many sounds in the line already, a command does nothing. "
                          "Blocked viewers can't use them either, if you ticked that for the rewards.", top=4)
+        row = ttk.Frame(page)
+        row.pack(fill="x", pady=(14, 0))
+        self._said_button(row, "command")
+
+    def _said_button(self, row, way):
+        ttk.Button(row, text="What's said in chat…", takefocus=0, command=lambda: ChatTexts(self.plugin, self.win, way)).pack(side="left")
 
     def commands_changed(self):
         """Another plugin, that has all commands in its own list, changed ours."""
@@ -440,24 +449,14 @@ class SettingsPages:
 
     # ------------------------------------------------------------ Texts
     def _texts(self, page):
-        self._note(page, "Type as many as you like, one on each line. Every time a sound plays, one of them is picked: never the same one twice in "
-                         "a row. With an empty list, nothing is said.")
-        grid = ttk.Frame(page)
-        grid.pack(fill="x", pady=(12, 0))
-        for column in (0, 1):
-            grid.columnconfigure(column, weight=1, uniform="texts")
-        for column, text in ((0, "IN TWITCH CHAT"), (1, "IN THE ALERT, UNDER THE NAME")):
-            ttk.Label(grid, text=text, style="Section.TLabel").grid(row=0, column=column, sticky="w", padx=(0 if not column else 10, 0))
+        self._note(page, "Under the name of the sound in the alert. Type as many as you like, one on each line. Every time a sound plays, one "
+                         "of them is picked: never the same one twice in a row. With an empty list, nothing is shown.")
+        self._head(page, "IN THE ALERT, UNDER THE NAME")
         self.lists = {}
-        for i, kind in enumerate(KINDS):
-            row = ttk.Frame(grid)
-            row.grid(row=1 + 2 * i, column=0, columnspan=2, sticky="ew", pady=(8, 4))
-            ttk.Label(row, text=KIND_NAMES[kind], font=("Segoe UI Semibold", 10)).pack(side="left")
-            self._tick(row, "say_" + kind, "Say it in chat").pack(side="left", padx=12, pady=0)
-            for column, where in enumerate((IN_CHAT, IN_ALERT)):
-                box = self.lists[where, kind] = TextBox(self.plugin.api, grid, where, self.plugin.settings["texts"][where][kind], 4,
-                                                        self._keep_texts)
-                box.frame.grid(row=2 + 2 * i, column=column, sticky="ew", padx=(0 if not column else 10, 0))
+        for kind in KINDS:
+            ttk.Label(page, text=KIND_NAMES[kind], font=("Segoe UI Semibold", 10)).pack(anchor="w", pady=(8, 4))
+            box = self.lists[kind] = TextBox(self.plugin.api, page, IN_ALERT, self.plugin.settings["texts"][IN_ALERT][kind], 3, self._keep_texts)
+            box.frame.pack(fill="x")
         row = ttk.Frame(page)
         row.pack(fill="x", pady=(12, 0))
         ttk.Button(row, text="Try one", style="Accent.TButton", takefocus=0, command=self._try_text).pack(side="left")
@@ -469,9 +468,11 @@ class SettingsPages:
         self._box = None                # the one that the user was in last
         for box in self.lists.values():
             box.box.bind("<FocusIn>", lambda e: setattr(self, "_box", e.widget), add="+")
-        self.words = self.plugin.api.field_list(page, WORDS, lambda: self._box or self.lists[IN_CHAT, "chosen"].box)
+        self.words = self.plugin.api.field_list(page, WORDS, lambda: self._box or self.lists["chosen"].box)
         self.words.frame.pack(anchor="w", pady=(6, 0))
-        self._note(page, "A sound can have its own texts: right-click its tile › Settings. Those are always said in chat.", top=10)
+        self._note(page, "What's said in chat is for each way on its own: a chat command, channel points and Bits. It's in the window of "
+                         "each command, reward and Power-up in Stream helper, or behind “What's said in chat…” on their pages here. A "
+                         "sound can have its own texts too: right-click its tile › Settings.", top=10)
         self._tries = 0
 
     def _try_text(self):
@@ -479,18 +480,16 @@ class SettingsPages:
         plugin, kind = self.plugin, KINDS[(self._tries + 1) % 3]        # (a random one first)
         self._tries += 1
         sound = plugin.sounds.pick() or {"id": "", "name": "Applause", "group": "Crowd", "often": "often"}
-        texts = plugin.settings["texts"]
-        chat, alert = (plugin.texts.fill(plugin.texts.pick((where, kind), texts[where][kind]), sound, "PixelFox") or "nothing"
-                       for where in (IN_CHAT, IN_ALERT))
-        self.tried.configure(text=f"{KIND_NAMES[kind]}. Chat: {chat if plugin.settings['say_' + kind] else 'nothing (not ticked)'}\nAlert: {alert}")
+        alert = plugin.texts.fill(plugin.texts.pick((IN_ALERT, kind), plugin.settings["texts"][IN_ALERT][kind]), sound, "PixelFox") or "nothing"
+        self.tried.configure(text=f"{KIND_NAMES[kind]}: {alert}")
 
     def _standard_texts(self):
         texts = standard()
-        if texts != self.plugin.settings["texts"] and not messagebox.askyesno(
+        if texts[IN_ALERT] != self.plugin.settings["texts"][IN_ALERT] and not messagebox.askyesno(
                 "Texts", "Replace all texts on this page with the standard ones? The own texts of a sound stay.", parent=self.win):
             return
-        for (where, kind), box in self.lists.items():
-            box.set(texts[where][kind])
+        for kind, box in self.lists.items():
+            box.set(texts[IN_ALERT][kind])
         self._keep_texts()
 
     # ------------------------------------------------------------ Alert in OBS

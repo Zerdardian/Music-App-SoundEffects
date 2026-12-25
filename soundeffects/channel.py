@@ -162,7 +162,7 @@ class Channel(Shelf):
         user, random = use["user"], not reward["plays"].startswith("sound:")
 
         def done(sound, why):
-            answer(WHY[why] if why else self.plugin.texts.chat(sound, user, kind_of(sound, random)), not why)
+            answer(WHY[why] if why else self.plugin.texts.chat(sound, user, kind_of(sound, random), "points"), not why)
             if not why:
                 self.worked("points:" + rid, use, sound)
                 self.rising.used(rid)
@@ -236,7 +236,7 @@ class Channel(Shelf):
             if why:
                 self._answered.pop(viewer, None)            # (they can try again)
                 return
-            text = self.plugin.texts.chat(played, message["user"], kind_of(played, sound is None))
+            text = self.plugin.texts.chat(played, message["user"], kind_of(played, sound is None), "command")
             if text:
                 message["answer"](text, "message")
             message.get("worked", lambda values: None)({"sound": played["name"]})

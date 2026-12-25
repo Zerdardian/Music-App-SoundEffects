@@ -1,7 +1,8 @@
 """What's said when a sound plays, in chat and under its name in the alert: lists of texts, and one of them is picked each time.
 
-There's a list for each place (chat or alert) and kind (chosen, rolled or rare), and a sound can have its own: "says" for
-chat and "texts" for the alert. An empty list of a sound means: those from the settings.
+There's a list for each kind (chosen, rolled or rare) in the alert ("texts"), and in chat for each way it was played: with a
+command, channel points or Bits ("chat_texts", since 1.6.0; "said" has which of them are said). A sound can have its own:
+"says" for chat (in each way) and "texts" for the alert. An empty list of a sound means: those from the settings.
 """
 
 import random
@@ -12,6 +13,8 @@ LONGEST = {CHAT: 300, ALERT: 100}
 MOST = 50                       # texts in a list
 OWN = {CHAT: "says", ALERT: "texts"}
 POINTS = "channel points"
+WAYS = {"command": "Chat command", "points": "Channel points", "bits": "Bits"}
+KIND_NAMES = {"chosen": "A sound they choose", "rolled": "A random one", "rare": "A rare one"}
 WORDS = [("user", "the viewer"), ("sound", "the name of the sound"), ("group", "the group it's in"),
          ("points", "what your channel points are called"), ("times", "how often it played since you started the player"), ("bits", "how many Bits it was: only used if it was paid with Bits")]
 STANDARD = {
@@ -22,6 +25,9 @@ STANDARD = {
             "rolled": ["{user} rolled the dice", "{user} tried their luck", "Blame {user}"],
             "rare": ["{user} got a rare one!", "1 in 50, and {user} got it"]}}
 OLD_SAY = "{user} got “{sound}”!"       # the standard one from before 1.1.0
+BITS_STANDARD = {"chosen": ["{user} plays “{sound}” for {bits} Bits"], "rolled": ["{bits} Bits from {user}, and the dice say: {sound}!"],
+                 "rare": ["★ {bits} Bits, and {user} got the rare “{sound}”!"]}
+SAID = {"chosen": False, "rolled": True, "rare": True}      # (as standard)
 
 
 def lines(text, where):
@@ -31,6 +37,26 @@ def lines(text, where):
 
 def standard():
     return {where: {kind: list(texts) for kind, texts in kinds.items()} for where, kinds in STANDARD.items()}
+
+
+def chat_standard(way):
+    return {kind: list((BITS_STANDARD if way == "bits" else STANDARD[CHAT])[kind]) for kind in KINDS}
+
+
+def _chat_carry_over(settings):
+    """Before 1.6.0 the texts in chat were the same for every way: each way gets a copy, those with {bits} only for Bits."""
+    old, said = settings["texts"][CHAT], {kind: bool(settings.get("say_" + kind, SAID[kind])) for kind in KINDS}
+    kept = settings.get("chat_texts") if isinstance(settings.get("chat_texts"), dict) else None
+    if kept is None:
+        kept = {}
+        for way in WAYS:
+            kept[way] = {}
+            for kind in KINDS:
+                about = [t for t in old[kind] if "{bits}" in t]
+                kept[way][kind] = (about or old[kind]) if way == "bits" else [t for t in old[kind] if t not in about]
+    settings["chat_texts"] = {way: {kind: list(kept.get(way, {}).get(kind, chat_standard(way)[kind])) for kind in KINDS} for way in WAYS}
+    now = settings.get("said") if isinstance(settings.get("said"), dict) else {}
+    settings["said"] = {way: {kind: bool(now.get(way, said).get(kind, said[kind])) for kind in KINDS} for way in WAYS}
 
 
 def carry_over(settings):
@@ -50,6 +76,7 @@ def carry_over(settings):
             kept = settings["texts"].get(where) or {}
             kinds.update({kind: kept[kind] for kind in KINDS if isinstance(kept.get(kind), list)})
         settings["texts"] = whole
+    _chat_carry_over(settings)
     for sound in settings["sounds"]:
         old = sound.pop("text", "")
         if old and not sound.get("texts"):
@@ -78,10 +105,14 @@ class Texts:
         self._last[key] = text
         return text
 
-    def of(self, where, sound, kind):
+    def of(self, where, sound, kind, way="command"):
         """(a name for its list, the list) that this sound uses."""
         own = sound.get(OWN[where])
-        return ((where, sound.get("id")), own) if own else ((where, kind), self.plugin.settings["texts"][where][kind])
+        if own:
+            return (where, sound.get("id")), own
+        if where == CHAT:
+            return (where, way, kind), self.plugin.settings["chat_texts"][way][kind]
+        return (where, kind), self.plugin.settings["texts"][where][kind]
 
     def fill(self, text, sound, user=None, bits=0):
         """user None: leave {user} as it is (the alert gives the name its own colour)."""
@@ -107,12 +138,13 @@ class Texts:
         about = [t for t in texts if "{bits}" in t]
         return about if bits and about else [t for t in texts if t not in about]
 
-    def chat(self, sound, user, kind, bits=0):
-        """What's said in chat, or "" for nothing. A sound's own texts are always said."""
-        if not sound.get("says") and not self.plugin.settings["say_" + kind]:
+    def chat(self, sound, user, kind, way, bits=0):
+        """What's said in chat, or "" for nothing. way: command, points or bits. A sound's own texts are always said."""
+        own = sound.get("says")
+        if not own and not self.plugin.settings["said"][way][kind]:
             return ""
-        key, texts = self.of(CHAT, sound, kind)
-        return self.fill(self.pick(key, self._fitting(texts, bits)), sound, user, bits)[:450]
+        key, texts = self.of(CHAT, sound, kind, way)
+        return self.fill(self.pick(key, self._fitting(texts, bits) if own else texts), sound, user, bits)[:450]
 
     def alert(self, sound, kind, named=True, bits=0):
         """The line in the alert, with {user} still in it. named: the viewer's name can be shown."""

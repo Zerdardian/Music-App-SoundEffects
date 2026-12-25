@@ -2,7 +2,11 @@
 api.shared("soundeffects", "player") (None while this plugin is off)."""
 
 
+from .texts import CHAT, KIND_NAMES, WAYS, WORDS, chat_standard, lines
+
 WHO = {"subs_vips": "subs"}             # what that plugin calls our choices
+ALERT_TEXTS = ("IN THE ALERT", "What's under the name in the alert: the same texts for chat commands, channel points and Bits. A sound can "
+               "have its own texts too (right-click its tile › Settings): those are said instead, in chat as well.", "Texts in the alert…")
 
 
 class Player:
@@ -14,8 +18,7 @@ class Player:
         """As standard() in the Twitch plugin's extras.py: the command for a random sound, and those of sounds. ticks: {setting: text}"""
         settings = self.plugin.settings
         every = {"who": WHO.get(settings["chat_who"], settings["chat_who"]), "wait": settings["chat_wait"], "each": True,
-                 "more": ("WHAT IT SAYS", "In chat and in its alert: the same texts are for channel points and Bits.", "Texts of sounds…",
-                          self.plugin.open_texts)}
+                 "more": (*ALERT_TEXTS, self.plugin.open_texts)}
         return [{"key": "random", "name": settings["chat_word"], "first": "!sound", "on": settings["chat_random"],
                  "about": "Plays a random sound" + (", or the one they name" if settings["chat_pick"] else ""), "title": "Play a random sound",
                  "ticks": {"chat_pick": ("With a name after it, that sound", settings["chat_pick"])}, **every}] + [
@@ -56,8 +59,7 @@ class Player:
                               "price": one["cost"], "bits": kind == "bits", "cooldown": one["cooldown"], "most": one["most"],
                               "plays": one["plays"], "title": "Play a sound", "problem": shelf.problem(one),
                               "about": f"Plays “{plays}”" if one["plays"].startswith("sound:") else plays,
-                              "more": ("WHAT IT SAYS", "In chat and in its alert: the same texts are for every reward that plays a sound.",
-                                       "Texts of sounds…", self.plugin.open_texts),
+                              "more": (*ALERT_TEXTS, self.plugin.open_texts),
                               **({} if kind == "bits" else {"prompt": channel.about(one)})})
         return found
 
@@ -106,6 +108,67 @@ class Player:
         """Why its rewards are paused now, or ""."""
         channel = self.plugin.channel
         return (channel.bits if bits else channel).why_paused()
+
+    # ------------------------------------------------------------ what's said in chat, for the card in that plugin's windows (1.6.0)
+    # A command, reward or Power-up shows the texts of its way. key: as in standard() or standard_rewards(), or "linked:" and Twitch's
+    # id. The id of a text: its way and kind, such as "bits:rolled".
+    same_way = "Said in chat"           # (what "way" "" is called there)
+    picks_one = True                    # one of the lines is picked each time: never all of them
+    ways = {"none": "Not said"}
+
+    def _of(self, key):
+        """(its way, the kinds that it can play)"""
+        kind, _, rest = key.partition(":")
+        channel = self.plugin.channel
+        if kind == "linked":
+            plays = channel.bits.linked.get(rest, "all")
+        elif kind in ("points", "bits"):
+            one = (channel.bits if kind == "bits" else channel).get(rest)
+            plays = one["plays"] if one is not None else "all"
+        else:
+            picks = key == "random" and self.plugin.settings["chat_pick"]
+            return "command", ("rolled", "rare", "chosen") if picks else ("rolled", "rare") if key == "random" else ("chosen",)
+        return "points" if kind == "points" else "bits", ("chosen",) if plays.startswith("sound:") else ("rolled", "rare")
+
+    def text_groups(self, key):
+        way, kinds = self._of(key)
+        return [(WAYS[way], [(f"{way}:{kind}", KIND_NAMES[kind]) for kind in kinds])]
+
+    def text(self, tid):
+        way, _, kind = tid.partition(":")
+        settings = self.plugin.settings
+        return {"text": "\n".join(settings["chat_texts"][way][kind]), "standard": "\n".join(chat_standard(way)[kind]),
+                "way": "" if settings["said"][way][kind] else "none", "all": False, "part": False}
+
+    def change_text(self, tid, text, way, sends_all=False):
+        texts_way, _, kind = tid.partition(":")
+        settings = self.plugin.settings
+        texts = {w: {k: list(them) for k, them in kinds.items()} for w, kinds in settings["chat_texts"].items()}
+        said = {w: dict(kinds) for w, kinds in settings["said"].items()}
+        texts[texts_way][kind], said[texts_way][kind] = lines(text, CHAT), way != "none"
+        self.plugin.change(chat_texts=texts, said=said)
+
+    def text_words(self, tid):
+        return [(name, about) for name, about in WORDS if name != "bits" or tid.startswith("bits:")]
+
+    def example(self, tid, line, way="", user="Ann"):
+        sound = self.plugin.sounds.pick() or {"id": "", "name": "Applause", "group": "Crowd"}
+        return self.plugin.texts.fill(line, sound, user, 100 if tid.startswith("bits:") else 0)
+
+    def _twitch(self):
+        return self.plugin.channel.twitch if self.plugin.channel is not None else None
+
+    def connected(self):
+        twitch = self._twitch()
+        return twitch is not None and twitch.connected()
+
+    def test_text(self, tid, line, way=""):
+        """Say an example in the real chat. Returns what was said, or ""."""
+        twitch = self._twitch()
+        if twitch is None or not twitch.connected():
+            return ""
+        streamer = getattr(twitch, "streamer", "") or "Ann"
+        return twitch.say(self.example(tid, line, way, streamer), streamer) or ""
 
     # ------------------------------------------------------------ the sounds
     def problem(self, what):

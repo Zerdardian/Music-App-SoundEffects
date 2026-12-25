@@ -2,6 +2,13 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.6.0** (2026-12-25)
+- What's said in chat is for each way on its own: a chat command, channel points and Bits each have their own texts (for a sound
+  they choose, a random one and a rare one), and say them or not on their own. Your texts from before are copied to each way;
+  those with {bits} only to Bits. With Stream helper 1.15.0 they're in the window of each command, reward and Power-up; without
+  it, behind “What's said in chat…” on the pages Channel points, Power-ups and Chat commands.
+- The page Texts only has the texts in the alert now.
+
 **1.5.4** (2026-12-25)
 - A sound with a video that's picked at random: the dice roll in the main box (the box of sounds without a video), and when
   they stop, its video plays in its own box, together with the sound. Before, the dice rolled big in the box of the video.

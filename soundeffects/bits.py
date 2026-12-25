@@ -156,7 +156,7 @@ class Bits(Shelf):
                 self.api.flash(f"{user} paid {bits} Bits for “{use['title']}”, but it wasn't played")
                 use["answer"]("" if why == "stopped" else f"Sorry {user}, that sound can't be played right now.")
                 return
-            use["answer"](self.plugin.texts.chat(sound, user, kind_of(sound, random), bits))
+            use["answer"](self.plugin.texts.chat(sound, user, kind_of(sound, random), "bits", bits))
             if key:
                 self.channel.worked(key, use, sound)
         self.channel.play(plays, user, "bits", done, bits)

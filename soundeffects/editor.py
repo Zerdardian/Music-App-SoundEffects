@@ -579,8 +579,8 @@ class SoundEditor:
                                                          color=alert.color(sound), rare=kind == "rare"), master=self.win)
         self.view.configure(image=self._image or "", text="" if self._image else "This needs the OBS overlay plugin: turn it on in "
                                                                                   "Settings › Plugins.")
-        said = texts.chat(sound, "PixelFox", kind)
-        self.tried.configure(text=f"In chat: {said}" if said else "Nothing in chat, if a viewer chooses it.")
+        said = texts.chat(sound, "PixelFox", kind, "points")
+        self.tried.configure(text=f"In chat: {said}" if said else "Nothing in chat, if a viewer chooses it with channel points.")
         for button in (self.try_button, *self.css_buttons):
             button.state(["!disabled" if obs is not None else "disabled"])
         self._show_css()
