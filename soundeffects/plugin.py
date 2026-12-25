@@ -127,6 +127,24 @@ class SoundEffects:
         if self.window is not None:
             self.window.settings_changed()
 
+    def turn_sound(self, sound, on):
+        """Turn a sound off or on. Off: its reward and Power-up are turned off on Twitch too, and on again with it (only those
+        that were on when it went off)."""
+        if on:
+            sound.pop("off", None)
+        else:
+            sound["off"] = True
+        for shelf in (self.channel, self.channel.bits):
+            reward = shelf.of(sound)
+            if reward is None:
+                continue
+            if not on and reward["on"]:
+                shelf.change(reward, on=False)
+                reward["with_sound"] = True             # (so it comes back with it)
+            elif on and reward.pop("with_sound", False):
+                shelf.change(reward, on=True)
+        self.save()
+
     # ------------------------------------------------------------ playing
     def play_random(self, group=None, who=""):
         """Play a random sound of a group (None: of all of them). Returns it, or None."""

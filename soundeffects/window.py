@@ -754,12 +754,8 @@ class SoundsWindow:
         menu.tk_popup(event.x_root, event.y_root)
 
     def _turn(self, sound, on):
-        """On or off: an off sound is only played from here, never at random, by chat, a reward or the Stream Deck."""
-        if on:
-            sound.pop("off", None)
-        else:
-            sound["off"] = True
-        self.plugin.save()
+        """On or off: an off sound is only played from here, never at random, by chat or the Stream Deck; its reward is off too."""
+        self.plugin.turn_sound(sound, on)
         self.fill()
 
     def _often(self, sound, often):

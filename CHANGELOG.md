@@ -4,9 +4,11 @@ What's new in the Sound effects plugin for Music Player, newest first.
 
 **1.5.2** (2026-12-25)
 - Right-click a sound: **On** turns it off or on, and **Picked at random** sets how often it comes up (Often, Sometimes, Rare,
-  Never), without opening its window. A sound that's off shows “off” and isn't played by chat, its reward, the Stream Deck,
-  other plugins or at random; you can still play it yourself in the window. A Power-up for it plays a random sound instead, as
-  Bits can't go back; a reward for channel points gives the points back.
+  Never), without opening its window. A sound that's off shows “off” and isn't played by chat, the Stream Deck, other plugins
+  or at random; you can still play it yourself in the window.
+- Its reward and Power-up are turned off on Twitch with it, and on again when the sound is turned on (if they were on before,
+  and you didn't turn them on or off yourself meanwhile). One that's still used just then: a Power-up plays a random sound
+  instead, as Bits can't go back; channel points go back.
 
 **1.5.1** (2026-12-25)
 - A sound's window, and the windows opened from it (green screen, its picture, rising prices, a longer file, adding a video),

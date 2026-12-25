@@ -46,6 +46,8 @@ class Shelf:
         return reward
 
     def change(self, reward, **values):
+        if "on" in values:
+            reward.pop("with_sound", None)      # (turned on or off another way: not with its sound any more)
         if any(reward.get(k) != v for k, v in values.items()):
             reward.update(values, changed=True)
             self._save({reward["id"]})
