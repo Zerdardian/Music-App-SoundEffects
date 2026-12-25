@@ -3,6 +3,7 @@ plays), its alert in OBS and what's said, and what viewers play it with: its own
 
 import os
 import tkinter as tk
+import webbrowser
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
 import numpy as np
@@ -848,6 +849,10 @@ class OwnOne:
             ttk.Label(page, text="Description on Twitch").pack(anchor="w", pady=(0, 4))
             self.about = editor._entry(page, 24, shelf.about(self._plays))
             self.about.pack(fill="x", ipady=3, pady=(0, 8))
+        twitch = getattr(shelf, "twitch", None)
+        if self.rising and hasattr(twitch, "rewards_page"):     # (channel points: Twitch doesn't let a program send its picture)
+            row = editor._row(page, "Its picture")
+            ttk.Button(row, text="Change on Twitch…  ↗", takefocus=0, command=lambda: webbrowser.open(twitch.rewards_page())).pack(side="right")
         need, text = shelf.status()
         ttk.Label(page, style="Muted.TLabel", wraplength=395, justify="left", text=text if need else where).pack(anchor="w")
         self._turn()
