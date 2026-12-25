@@ -2,6 +2,12 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.5.1** (2026-12-25)
+- A sound's window, and the windows opened from it (green screen, its picture, rising prices, a longer file, adding a video),
+  only make the window they're opened from wait: the player's other windows go on taking clicks (with player 1.24.1; before
+  that as it was).
+- No error in the log any more when its settings window closes.
+
 **1.5.0** (2026-12-25)
 - Another frame as a video's picture: in the window of a sound with a video, Its picture › Another frame… shows the video as it
   is and with its green screen, a row of pictures from it, a slider, and ◀ ▶ (or the arrow keys) for one frame at a time. Its

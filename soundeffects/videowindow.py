@@ -8,6 +8,7 @@ from PIL import ImageTk
 
 from . import media, video
 from .sounds import LONGEST, SoundError
+from .modal import wait_over
 
 THUMB = (96, 54)
 
@@ -76,7 +77,7 @@ class AddVideo:
         win.geometry(f"+{max(0, root.winfo_rootx() + (root.winfo_width() - 460) // 2)}"
                      f"+{max(0, root.winfo_rooty() + (root.winfo_height() - 330) // 3)}")
         win.deiconify()
-        win.grab_set()
+        wait_over(win)
         background(api, lambda: (video.about(path), media.picture(path, 0, THUMB)), self._read)
 
     def _read(self, result, why):

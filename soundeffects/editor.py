@@ -22,6 +22,7 @@ from .slider import Slider
 from .sounds import OFTEN, SoundError, without_silence
 from .textbox import TextBox
 from .texts import ALERT, CHAT, kind_of
+from .modal import wait_over
 
 WIDE, HIGH = 500, 70            # of the drawing of the sound
 SHORTEST = 0.05                 # seconds that stay between the edges
@@ -134,7 +135,7 @@ class SoundEditor:
         win.geometry(f"+{max(0, parent.winfo_rootx() + (parent.winfo_width() - SIZE[0]) // 2)}"
                      f"+{max(0, parent.winfo_rooty() + (parent.winfo_height() - SIZE[1]) // 3)}")
         win.deiconify()
-        win.grab_set()
+        wait_over(win)
         self.name.focus_set()
         self.name.select_range(0, "end")
 

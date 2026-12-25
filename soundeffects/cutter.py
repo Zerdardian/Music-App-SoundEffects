@@ -12,6 +12,7 @@ import numpy as np
 from . import media, video
 from .output import RATE
 from .sounds import LONGEST, SoundError, name_of, without_silence
+from .modal import wait_over
 
 SIZE = (1010, 520)
 WIDE, LOW, HIGH = 660, 46, 120          # of the drawings: the whole file, and a part of it
@@ -79,7 +80,7 @@ class Cutter:
         win.geometry(f"+{max(0, root.winfo_rootx() + (root.winfo_width() - SIZE[0]) // 2)}"
                      f"+{max(0, root.winfo_rooty() + (root.winfo_height() - SIZE[1]) // 3)}")
         win.deiconify()
-        win.grab_set()
+        wait_over(win)
         self.choose()
         if path is not None:
             self.open(path, song)

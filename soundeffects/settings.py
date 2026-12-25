@@ -804,6 +804,8 @@ class ShelfList:
         self.empty = ttk.Label(self.inside, style="Muted.TLabel", wraplength=WIDTH, justify="left", text=empty)
 
     def _fit(self):
+        if not self.bar.winfo_exists():         # (the window is closing: its parts go one by one)
+            return
         high, room = self.inside.winfo_reqheight(), self.canvas.winfo_height()
         self.canvas.itemconfigure(self._inside, width=self.canvas.winfo_width())
         self.canvas.configure(scrollregion=(0, 0, 1, max(high, room)))

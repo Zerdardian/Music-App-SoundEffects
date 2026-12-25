@@ -10,6 +10,7 @@ from . import video
 from .cutter import clock
 from .greenscreen import checks
 from .videowindow import background
+from .modal import wait_over
 
 VIEW = (280, 158)               # of a preview
 SMALL = (64, 36)                # of a picture in the row
@@ -88,10 +89,7 @@ class StillPicker:
         win.geometry(f"+{max(0, owner.winfo_rootx() + (owner.winfo_width() - win.winfo_reqwidth()) // 2)}"
                      f"+{max(0, owner.winfo_rooty() + (owner.winfo_height() - win.winfo_reqheight()) // 3)}")
         win.deiconify()
-        # (The window of the sound keeps the clicks to itself: this one has them while it's open, and gives them back.)
-        before = owner.grab_current()
-        win.grab_set()
-        win.bind("<Destroy>", lambda e: e.widget is win and before is not None and before.winfo_exists() and before.grab_set(), add="+")
+        wait_over(win, owner)
         win.focus_set()
         self._show_at()
         self._ask()

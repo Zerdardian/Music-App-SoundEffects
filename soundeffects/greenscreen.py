@@ -9,6 +9,7 @@ from PIL import Image, ImageTk
 
 from . import media, video
 from .slider import Slider
+from .modal import wait_over
 
 VIEW = (384, 216)               # of the preview
 FPS = 15
@@ -110,10 +111,7 @@ class GreenScreen:
         self._show_choices()
         self._start(0.0)
         win.deiconify()
-        # (The window of the sound keeps the clicks to itself: this one has them while it's open, and gives them back.)
-        before = editor.win.grab_current()
-        win.grab_set()
-        win.bind("<Destroy>", lambda e: e.widget is win and before is not None and before.winfo_exists() and before.grab_set(), add="+")
+        wait_over(win, editor.win)
         win.focus_set()
         self._tick()
 

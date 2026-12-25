@@ -12,6 +12,7 @@ these too, and what's chosen here goes there; ours only follows, for when Stream
 import time
 import tkinter as tk
 from tkinter import ttk
+from .modal import wait_over
 
 MOST = 1_000_000                # what Twitch allows
 RULES = ("add", "percent", "top", "back")
@@ -200,9 +201,7 @@ class RiseWindow:
         win.update_idletasks()
         win.geometry(f"+{max(0, parent.winfo_rootx() + (parent.winfo_width() - 430) // 2)}+{max(0, parent.winfo_rooty() + 120)}")
         win.deiconify()
-        before = parent.grab_current()
-        win.grab_set()
-        win.bind("<Destroy>", lambda e: e.widget is win and before is not None and before.winfo_exists() and before.grab_set(), add="+")
+        wait_over(win, parent)
         win.focus_set()
 
     @staticmethod
