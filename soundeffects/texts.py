@@ -2,7 +2,7 @@
 
 There's a list for each kind (chosen, rolled or rare) in the alert ("texts"), and in chat for each way it was played: with a
 command, channel points or Bits ("chat_texts", since 1.6.0; "said" has which of them are said). A sound can have its own:
-"says" for chat (in each way) and "texts" for the alert. An empty list of a sound means: those from the settings.
+"says" for chat ({way: a list}, since 1.6.0) and "texts" for the alert. An empty list of a sound means: those from the settings.
 """
 
 import random
@@ -78,9 +78,17 @@ def carry_over(settings):
         settings["texts"] = whole
     _chat_carry_over(settings)
     for sound in settings["sounds"]:
+        if isinstance(sound.get("says"), list):         # (before 1.6.0: the same for each way)
+            sound["says"] = {way: list(sound["says"]) for way in WAYS} if sound["says"] else {}
         old = sound.pop("text", "")
         if old and not sound.get("texts"):
             sound["texts"] = [old]
+
+
+def own_says(sound, way):
+    """A sound's own texts in chat for this way: [] for those from the settings."""
+    says = sound.get("says")
+    return list(says.get(way) or []) if isinstance(says, dict) else list(says or [])
 
 
 def kind_of(sound, rolled):
@@ -107,9 +115,9 @@ class Texts:
 
     def of(self, where, sound, kind, way="command"):
         """(a name for its list, the list) that this sound uses."""
-        own = sound.get(OWN[where])
+        own = own_says(sound, way) if where == CHAT else sound.get(OWN[where])
         if own:
-            return (where, sound.get("id")), own
+            return (where, sound.get("id"), way), own
         if where == CHAT:
             return (where, way, kind), self.plugin.settings["chat_texts"][way][kind]
         return (where, kind), self.plugin.settings["texts"][where][kind]
@@ -140,7 +148,7 @@ class Texts:
 
     def chat(self, sound, user, kind, way, bits=0):
         """What's said in chat, or "" for nothing. way: command, points or bits. A sound's own texts are always said."""
-        own = sound.get("says")
+        own = own_says(sound, way)
         if not own and not self.plugin.settings["said"][way][kind]:
             return ""
         key, texts = self.of(CHAT, sound, kind, way)

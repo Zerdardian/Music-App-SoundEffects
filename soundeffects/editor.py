@@ -22,7 +22,9 @@ from .shelf import LONGEST_NAME
 from .slider import Slider
 from .sounds import OFTEN, SoundError, without_silence
 from .textbox import TextBox
-from .texts import ALERT, CHAT, kind_of
+from .texts import ALERT, CHAT, WAYS, kind_of, own_says
+
+SAYS_ORDER = ("points", "bits", "command")        # the ways of its own texts in chat, as the buttons show them
 from .modal import wait_over
 
 WIDE, HIGH = 500, 70            # of the drawing of the sound
@@ -221,13 +223,23 @@ class SoundEditor:
         self._video_part(page)
         self._head(page, "ITS OWN TEXTS, ONE ON EACH LINE", top=8)
         self.own_texts = {}
-        for where, text, key in ((ALERT, "In the alert, under the name", "texts"), (CHAT, "In Twitch chat", "says")):
-            ttk.Label(page, text=text).pack(anchor="w", pady=(2, 3))
-            box = self.own_texts[where] = TextBox(self.plugin.api, page, where, sound.get(key, []), 3)
-            box.frame.pack(fill="x", pady=(0, 6))
-        ttk.Label(page, style="Muted.TLabel", wraplength=480, justify="left",
-                  text="One of them is picked each time. Leave a list empty for the texts from Settings › Sound effects › Texts. "
-                       "Type { to see what can be filled in, such as the viewer's name.").pack(anchor="w")
+        ttk.Label(page, text="In the alert, under the name").pack(anchor="w", pady=(2, 3))
+        box = self.own_texts[ALERT] = TextBox(self.plugin.api, page, ALERT, sound.get("texts", []), 2)
+        box.frame.pack(fill="x", pady=(0, 6))
+        # In chat: for each way on its own, the same texts as in the card of its reward, Power-up or command in Stream helper.
+        row = ttk.Frame(page)
+        row.pack(fill="x", pady=(2, 3))
+        ttk.Label(row, text="In Twitch chat").pack(side="left")
+        self._says = {way: own_says(sound, way) for way in WAYS}
+        self._says_shown, self._way_now = {way: list(them) for way, them in self._says.items()}, SAYS_ORDER[0]
+        self._way = tk.StringVar(self.win, self._way_now)
+        for way in SAYS_ORDER:
+            ttk.Radiobutton(row, text=WAYS[way], value=way, variable=self._way, takefocus=0, command=self._other_way).pack(side="left", padx=(12, 0))
+        box = self.own_texts[CHAT] = TextBox(self.plugin.api, page, CHAT, self._says[self._way_now], 2)
+        box.frame.pack(fill="x", pady=(0, 6))
+        ttk.Label(side, style="Muted.TLabel", wraplength=VIEW[0], justify="left",
+                  text="Its own texts: one is picked each time. Empty: the texts of every sound (Settings › Sound effects › Texts, and in chat the "
+                       "window of a reward in Stream helper). Type { for the viewer's name and more.").pack(side="bottom", anchor="w")
 
         self._head(side, "ABOUT HOW IT LOOKS", top=0)
         self.view = tk.Label(side, bd=0, bg=self.colors["BG"], fg=self.colors["MUTED"], font=("Segoe UI", 9), justify="left", wraplength=VIEW[0])
@@ -550,10 +562,26 @@ class SoundEditor:
                     pass
         self._made = []
 
+    def _other_way(self):
+        self._says[self._way_now] = self.own_texts[CHAT].get()
+        self._way_now = self._way.get()
+        self.own_texts[CHAT].set(self._says[self._way_now])
+        self._draw_alert()
+
+    def _says_now(self, kept=None):
+        """{way: its texts} as in the window. kept: as the sound has them now: only the ways changed here are replaced (Stream helper
+        can have changed the others while the window was open)."""
+        self._says[self._way_now] = self.own_texts[CHAT].get()
+        says = dict(kept) if kept is not None else {}
+        for way, them in self._says.items():
+            if kept is None or them != self._says_shown[way]:
+                says[way] = them
+        return {way: them for way, them in says.items() if them}
+
     def _now(self):
         """The sound as it's in the window, without keeping it."""
         sound = {**self.sound, **self._values(), "variation": self.looks[self.look.current()], "color": self._own_color,
-                 "picture": self._picture, "texts": self.own_texts[ALERT].get(), "says": self.own_texts[CHAT].get()}
+                 "picture": self._picture, "texts": self.own_texts[ALERT].get(), "says": self._says_now()}
         if hasattr(self, "box_choice"):
             for key in VIDEO_KEYS:
                 sound.pop(key, None)
@@ -579,8 +607,9 @@ class SoundEditor:
                                                          color=alert.color(sound), rare=kind == "rare"), master=self.win)
         self.view.configure(image=self._image or "", text="" if self._image else "This needs the OBS overlay plugin: turn it on in "
                                                                                   "Settings › Plugins.")
-        said = texts.chat(sound, "PixelFox", kind, "points")
-        self.tried.configure(text=f"In chat: {said}" if said else "Nothing in chat, if a viewer chooses it with channel points.")
+        way = getattr(self, "_way_now", "points")
+        said = texts.chat(sound, "PixelFox", kind, way, 100 if way == "bits" else 0)
+        self.tried.configure(text=f"In chat ({WAYS[way].lower()}): {said}" if said else f"Nothing in chat, if a viewer chooses it ({WAYS[way].lower()}).")
         for button in (self.try_button, *self.css_buttons):
             button.state(["!disabled" if obs is not None else "disabled"])
         self._show_css()
@@ -775,7 +804,7 @@ class SoundEditor:
             self.plugin.sounds.set_still(sound, {**self._video, "video_still_at": video.still_at(self._video), **self._clear_still})
         self._forget_made(keep=video.files(sound))
         sound.update(self._values(), command=word, color=self._own_color, variation=self.looks[self.look.current()],
-                     texts=self.own_texts[ALERT].get(), says=self.own_texts[CHAT].get(),
+                     texts=self.own_texts[ALERT].get(), says=self._says_now({way: own_says(sound, way) for way in WAYS}),
                      video_shows=list(video.SHOWS)[self.shows.current()], video_sound=self._sound_choice(),
                      box=self.box_numbers[self.box_choice.current()])
         for key, value in self._own_moves().items():
