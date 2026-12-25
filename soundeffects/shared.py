@@ -1,7 +1,9 @@
 """The sounds for other plugins, such as a command in chat that also plays one. They get this object with
 api.shared("soundeffects", "player") (None while this plugin is off)."""
 
+import os
 
+from . import video
 from .texts import CHAT, KIND_NAMES, WAYS, WORDS, chat_standard, lines, own_says
 
 WHO = {"subs_vips": "subs"}             # what that plugin calls our choices
@@ -210,6 +212,21 @@ class Player:
     def sounds(self):
         """[{"id", "name", "group"}]"""
         return [{key: sound[key] for key in ("id", "name", "group")} for sound in self.plugin.sounds.all]
+
+    def picture_token(self, sid):
+        """A short text that changes when the picture of a sound does ("" if it has none), so another plugin knows when to ask
+        picture() again: such as the Stream helper dock in OBS, that shows it on the button of its reward."""
+        sound = self.plugin.sounds.get(sid)
+        file = sound and (sound.get("video_still") if video.has(sound) else sound.get("picture"))
+        try:
+            return f"{file}:{os.path.getmtime(os.path.join(self.plugin.api.data_dir, file)):.0f}" if file else ""
+        except OSError:
+            return ""
+
+    def picture(self, sid):
+        """(bytes, kind) of the picture of a sound (of a video: its first picture), or None."""
+        sound = self.plugin.sounds.get(sid)
+        return self.plugin.alert.picture(sound) if sound else None
 
     def groups(self):
         """Their names."""

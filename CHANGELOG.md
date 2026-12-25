@@ -2,6 +2,10 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.7.0** (2026-12-26)
+- A sound's picture (the one its alert shows; of a video its first picture) can be shown by other plugins: Stream helper 1.16.0
+  shows it on the button of its reward in the tab Quick of its dock in OBS, in color while the reward is on and grey while it's off.
+
 **1.6.0** (2026-12-25)
 - What's said in chat is for each way on its own: a chat command, channel points and Bits each have their own texts (for a sound
   they choose, a random one and a rare one), and say them or not on their own. Your texts from before are copied to each way;
