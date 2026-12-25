@@ -17,7 +17,7 @@ from .alert import ANY, BIGGEST, KINDS, SIGNS
 from .channel import command
 from .output import RATE
 from .rising import RiseWindow, short
-from .settings import COOLDOWNS, RED, waiting
+from .settings import COOLDOWNS, PER_STREAM, RED, times, waiting
 from .shelf import LONGEST_NAME
 from .slider import Slider
 from .sounds import OFTEN, SoundError, without_silence
@@ -122,7 +122,7 @@ class SoundEditor:
         win.bind("<Return>", lambda e: self._save())
         win.bind("<Escape>", lambda e: self.close())
         win.protocol("WM_DELETE_WINDOW", self.close)
-        for box in (self.group, self.often, *(one.cooldown for one in self.own)):
+        for box in (self.group, self.often, *(one.cooldown for one in self.own), *(one.most for one in self.own)):
             box.bind("<<ComboboxSelected>>", lambda e: e.widget.selection_clear())
         self.group.bind("<<ComboboxSelected>>", lambda e: self._use_color(self._own_color), add="+")
 
@@ -821,7 +821,7 @@ class OwnOne:
         page.pack(side=side, fill="y")
         page.pack_propagate(False)
         self.before = shelf.of(self.sound)
-        now = self.before or {"on": False, "title": self.sound["name"], "cost": cost, "cooldown": 60}
+        now = self.before or {"on": False, "title": self.sound["name"], "cost": cost, "cooldown": 60, "most": 0}
         self.rising = getattr(shelf, "rising", None)            # (never for Bits)
         self.rise = self.rising.of(self.before) if self.rising else None
         if self.rising and self.before:
@@ -843,6 +843,10 @@ class OwnOne:
         self.cooldown = ttk.Combobox(editor._row(page, "Cooldown"), state="readonly", width=26, values=[waiting(s) for s in self.seconds])
         self.cooldown.current(self.seconds.index(now["cooldown"]))
         self.cooldown.pack(side="right")
+        self.times = sorted({*PER_STREAM, now.get("most", 0)})
+        self.most = ttk.Combobox(editor._row(page, "Per stream"), state="readonly", width=26, values=[times(n) for n in self.times])
+        self.most.current(self.times.index(now.get("most", 0)))
+        self.most.pack(side="right")
         self.about = None
         if hasattr(shelf, "about"):
             self._plays = {"plays": "sound:" + self.sound["id"], "prompt": (self.before or {}).get("prompt", "")}
@@ -853,6 +857,7 @@ class OwnOne:
         if self.rising and hasattr(twitch, "rewards_page"):     # (channel points: Twitch doesn't let a program send its picture)
             row = editor._row(page, "Its picture")
             ttk.Button(row, text="Change on Twitch…  ↗", takefocus=0, command=lambda: webbrowser.open(twitch.rewards_page())).pack(side="right")
+        self.shown, self.rise_before = self._values(), self.rise      # (as it is now: only what's changed here is kept)
         need, text = shelf.status()
         ttk.Label(page, style="Muted.TLabel", wraplength=395, justify="left", text=text if need else where).pack(anchor="w")
         self._turn()
@@ -862,6 +867,7 @@ class OwnOne:
         for entry in filter(None, (self.title, self.cost, self.about)):
             entry.configure(state="normal" if on else "disabled")
         self.cooldown.configure(state="readonly" if on else "disabled")
+        self.most.configure(state="readonly" if on else "disabled")
         if self.rise_button is not None:
             self.rise_button.state(["!disabled" if on else "disabled"])
 
@@ -898,14 +904,27 @@ class OwnOne:
             return "The most that its reward can cost has to be higher than its price: see “More expensive each time”."
         return ""
 
+    def _values(self):
+        values = {"on": True, "title": self._title(), "cost": self.shelf.price(self.cost.get()), "cooldown": self.seconds[self.cooldown.current()],
+                  "most": self.times[self.most.current()]}
+        if self.about is not None:
+            values["prompt"] = self.shelf.typed_about(self._plays, self.about.get())
+        return values
+
     def keep(self):
+        """Only what was changed in this window: what was changed elsewhere while it was open (in Stream helper, for example) stays."""
         if self.on.get():
-            values = {"on": True, "title": self._title(), "cost": self.shelf.price(self.cost.get()), "cooldown": self.seconds[self.cooldown.current()]}
-            if self.about is not None:
-                values["prompt"] = self._about
-            one = self.before or self.shelf.add(plays="sound:" + self.sound["id"], **values)
-            if self.rising:
-                values["cost"] = self.rising.choose(one, values["cost"], self.rise)
-            self.shelf.change(one, **values)
+            values = self._values()
+            if self.before is None:
+                one = self.shelf.add(plays="sound:" + self.sound["id"], **values)
+                if self.rising:
+                    values["cost"] = self.rising.choose(one, values["cost"], self.rise)
+                self.shelf.change(one, **values)
+                return
+            changed = {key: value for key, value in values.items() if value != self.shown.get(key) or key == "on" and not self.before["on"]}
+            if self.rising and ("cost" in changed or self.rise != self.rise_before):
+                changed["cost"] = self.rising.choose(self.before, values["cost"], self.rise)
+            if changed:
+                self.shelf.change(self.before, **changed)
         elif self.before and self.before["on"]:
             self.shelf.change(self.before, on=False)

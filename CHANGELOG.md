@@ -8,6 +8,9 @@ What's new in the Sound effects plugin for Music Player, newest first.
   those with {bits} only to Bits. With Stream helper 1.15.0 they're in the window of each command, reward and Power-up; without
   it, behind “What's said in chat…” on the pages Channel points, Power-ups and Chat commands.
 - The page Texts only has the texts in the alert now.
+- A sound's own reward and Power-up (Twitch tab of its window) have “Per stream” too. Saving that window only changes what you
+  changed there: a cooldown (or anything else) changed in Stream helper while it was open stays. Stream helper's list of rewards
+  shows a change made here at once.
 
 **1.5.4** (2026-12-25)
 - A sound with a video that's picked at random: the dice roll in the main box (the box of sounds without a video), and when

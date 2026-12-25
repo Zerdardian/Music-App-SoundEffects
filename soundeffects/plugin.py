@@ -162,6 +162,12 @@ class SoundEffects:
         if self.window is not None:
             self.window.redraw()
         self.status_changed()
+        try:                            # (Stream helper 1.15.0 shows them in its list too)
+            shown = self.api.shared("streamhelper", "rewards_changed")
+        except Exception:
+            shown = None
+        if callable(shown):
+            shown()
 
     def open_texts(self):
         self.api.open_settings(TEXTS)
