@@ -25,6 +25,8 @@ class Alert:
         self.plugin, self.api = plugin, plugin.api
         self._last = None               # the alerts of the OBS plugin that know our look
         self._videos = {}               # the number of an alert with a video -> when it was shown
+        self._later = {}                # the number of the alert of a sound picked at random -> (what its video needs), until it rolled
+        self._with = {}                 # that number -> the number of its video in its own box
         self._look()
 
     @property
@@ -97,6 +99,12 @@ class Alert:
 
     def waits(self, number):
         """Does the sound of this alert still wait until OBS has its video?"""
+        later = self._later.pop(number, None)
+        if later is not None and self.obs is not None:       # (its names have rolled by: now its video comes, in its own box)
+            sound, who, kind, seconds, bits = later
+            self._with[number] = self._show(self.obs, sound, who, kind, seconds, bits, "video")[0]
+        if number in self._with:
+            number = self._with[number]
         began = self._videos.get(number)
         if began is None:
             return False
@@ -137,9 +145,19 @@ class Alert:
         """Show it for a sound that's about to play for this long. Returns (its number or 0, seconds to wait before the
         sound, as names roll by first)."""
         obs = self.obs
-        if obs is None or not self.box_open(self.box_of(item.sound)) or not self._wanted(item.source):
+        if obs is None or not self._wanted(item.source):
             return 0, 0
-        return self._show(obs, item.sound, item.who, kind_of(item.sound, item.rolled), seconds, item.bits)
+        kind, own = kind_of(item.sound, item.rolled), self.box_of(item.sound)
+        main = self.box(self.plugin.settings["box_other"])
+        if item.rolled and self.has_boxes and self.video_file(item.sound) and main["number"] != own["number"] and self.box_open(main):
+            # (Picked at random, with a video: the dice roll in the main box, then the video plays in its own box.)
+            number, wait = self._show(obs, item.sound, item.who, kind, seconds, item.bits, "card", main)
+            if self.box_open(own):
+                self._later[number] = (item.sound, item.who, kind, seconds, item.bits)
+            return number, wait
+        if not self.box_open(own):
+            return 0, 0
+        return self._show(obs, item.sound, item.who, kind, seconds, item.bits)
 
     def example(self, sound=None, kind=None, bits=0):
         """One without a sound, to find its place in OBS."""
@@ -150,17 +168,18 @@ class Alert:
                 kind = kind or kind_of(sound, True)
             self._show(obs, sound, "PixelFox", kind or "chosen", 4, bits)
 
-    def _show(self, obs, sound, who, kind, seconds, bits=0):
+    def _show(self, obs, sound, who, kind, seconds, bits=0, part="all", box=None):
+        """part: "all", "card" (without its video, in box) or "video" (its video in its own box, without names rolling by)."""
         settings, sounds = self.plugin.settings, self.plugin.sounds
         text = self.plugin.texts.alert(sound, kind, bool(who and settings["alert_who"]), bits)
         roll = []
-        if kind != "chosen" and settings["alert_roll"] and settings["alert_size"] != "small":
+        if kind != "chosen" and part != "video" and settings["alert_roll"] and settings["alert_size"] != "small":
             roll = sounds.mixed([s["name"] for s in sounds.all if s["id"] != sound["id"]])[:12]
         gold = kind == "rare" and settings["alert_gold"]
-        box, film, extra = self.box_of(sound), None, {}
+        box, film, extra = box or self.box_of(sound), None, {}
         variation = box["look"] if box["look"] not in video.LOOKS else self.variation(sound, kind, bits)
         if self.has_boxes:
-            film, clear = self.video_file(sound), self.clear_file(sound)
+            film, clear = (self.video_file(sound), self.clear_file(sound)) if part != "card" else (None, None)
             clear = clear if film and clear and self.knows_clear else None
             if clear:
                 film = clear
@@ -189,8 +208,14 @@ class Alert:
         return self.obs.preview([settings["look_any"] or ["card"] if look == ANY else [look] for look in looks])
 
     def end(self, number):
+        self._later.pop(number, None)
+        video = self._with.pop(number, None)
         if number and self.obs is not None:
             self.obs.end(number)
+            if video:
+                self.obs.end(video)
+        for old in sorted(self._with)[:-20]:
+            self._with.pop(old)
 
     def picture(self, sound):
         """(bytes, kind) of the picture that the user chose for a sound, or None. With a video: its first picture."""

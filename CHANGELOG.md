@@ -2,6 +2,10 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.5.4** (2026-12-25)
+- A sound with a video that's picked at random: the dice roll in the main box (the box of sounds without a video), and when
+  they stop, its video plays in its own box, together with the sound. Before, the dice rolled big in the box of the video.
+
 **1.5.3** (2026-12-25)
 - A sound's reward (Twitch tab of its window) has “Its picture: Change on Twitch… ↗”, which opens the page on Twitch where you
   change the reward's picture (Twitch doesn't let a program send one). Needs the plugin Twitch 1.12.0.
