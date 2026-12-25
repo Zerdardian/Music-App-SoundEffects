@@ -52,6 +52,9 @@ class Line:
     def play(self, sound, who="", source="you", rolled=False, answer=None, bits=0, gain=1.0):
         """Returns "playing", "waiting" or "" (the line is full, or it can't be played)."""
         item, choice = Item(sound, who, source, rolled, answer, bits, gain), self._plugin.settings["more"]
+        if sound.get("off") and source not in ("you", "try"):     # (turned off: only the user still plays it, in the window)
+            self._answer(item, "off")
+            return ""
         if choice == "replace" and not self.paid:
             self.stop()
         elif self._rolling or self.now and (choice != "together" or len(self.now) >= TOGETHER) or not self.now and (

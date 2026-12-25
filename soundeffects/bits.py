@@ -89,7 +89,7 @@ class Bits(Shelf):
         kind, _, what = one["plays"].partition(":")
         sounds = self.plugin.sounds
         there = sounds.get(what) if kind == "sound" else any(
-            s["often"] != "never" and (kind == "all" or in_group(s, what)) for s in sounds.all)
+            sounds.pickable(s) and (kind == "all" or in_group(s, what)) for s in sounds.all)
         return bool(why) or not there
 
     def look_again(self):
@@ -146,8 +146,8 @@ class Bits(Shelf):
 
     def _play(self, plays, use, key=""):
         """It's paid for, so it plays: another sound if this one is gone."""
-        if plays.startswith("sound:") and self.plugin.sounds.get(plays[6:]) is None:
-            plays = "all"
+        if plays.startswith("sound:") and (self.plugin.sounds.get(plays[6:]) or {"off": True}).get("off"):
+            plays = "all"               # (gone or turned off: a random one, as Bits never go back)
         random, user, bits = not plays.startswith("sound:"), use["user"], use["bits"]
 
         def done(sound, why):

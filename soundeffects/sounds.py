@@ -175,9 +175,14 @@ class Sounds:
             gain = min(gain, max(1.0, 1 / max(1e-6, float(np.abs(data).max()))))
         return data, gain
 
+    @staticmethod
+    def pickable(sound):
+        """Can it be picked at random? Not when it's never picked, or turned off."""
+        return sound["often"] != "never" and not sound.get("off")
+
     def pick(self, group=None):
         """A random one, or None: not the same twice in a row, if there are more."""
-        sounds = [s for s in self.within(group) if s["often"] != "never"]
+        sounds = [s for s in self.within(group) if self.pickable(s)]
         if len(sounds) > 1:
             sounds = [s for s in sounds if s["id"] != self._last]
         rare = [s for s in sounds if s["often"] == "rare"]
@@ -194,7 +199,7 @@ class Sounds:
     def chances(self, group=None):
         """{id: how likely pick() gives it, 0 to 1} for the sounds of a group, as pick() does it (leaving out that it doesn't
         give the last one again)."""
-        sounds = [s for s in self.within(group) if s["often"] != "never"]
+        sounds = [s for s in self.within(group) if self.pickable(s)]
         rare = [s for s in sounds if s["often"] == "rare"]
         usual = [s for s in sounds if s["often"] != "rare"]
         found = {s["id"]: 0.0 for s in self.within(group)}

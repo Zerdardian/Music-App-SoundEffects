@@ -15,7 +15,8 @@ from .texts import kind_of
 LOOK = 1000                     # ms between looking if the Twitch plugin is (still) on, and if the rewards are paused
 ROLES = {"subs_vips": {"subscriber", "vip"}, "mods": set()}     # who can use commands; mods and the user always can
 WHY = {"full": "Too many sounds are waiting right now.", "broken": "That sound can't be played right now.",
-       "stopped": "The sounds were stopped.", "none": "There's no sound to play right now."}
+       "stopped": "The sounds were stopped.", "none": "There's no sound to play right now.",
+       "off": "That sound is turned off right now."}
 
 
 def command(text):

@@ -92,6 +92,8 @@ class Deck:
             sound = plugin.sounds.get(what)
             if sound is None:
                 return {"ok": False, "error": "that sound is gone"}
+            if sound.get("off"):
+                return {"ok": False, "error": "that sound is turned off"}
         else:
             sound = plugin.sounds.pick(what if kind == "group" else None)
             if sound is None:
@@ -146,6 +148,8 @@ class Deck:
         sound = plugin.sounds.get(plugin.last_played) if plugin.last_played else None
         if sound is None:
             return {"ok": False, "error": "nothing played yet"}
+        if sound.get("off"):
+            return {"ok": False, "error": "that sound is turned off"}
         return {} if plugin.line.play(sound) else {"ok": False, "error": "it can't be played"}
 
     def _viewers(self, params):

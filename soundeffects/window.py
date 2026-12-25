@@ -13,7 +13,7 @@ from .chances import Chances
 from .cutter import Cutter
 from .editor import SoundEditor
 from .slider import Slider
-from .sounds import COLORS, EXTENSIONS, LONGEST, SoundError, Sounds, files_in
+from .sounds import COLORS, EXTENSIONS, LONGEST, OFTEN, SoundError, Sounds, files_in
 from .videowindow import AddVideo
 
 # how they're shown: (least width, height, space between two)
@@ -451,6 +451,8 @@ class SoundsWindow:
         """[(text, colour)] for the bottom right, the first one rightmost."""
         reward, power = self.plugin.channel.of(sound), self.plugin.channel.bits.of(sound)
         marks = [("★", GOLD)] if sound["often"] == "rare" else []
+        if sound.get("off"):
+            marks.insert(0, ("off", self.api.colors()["MUTED"]))
         if small:
             return marks
         if reward and reward["on"]:
@@ -481,7 +483,7 @@ class SoundsWindow:
         length = c.create_text(x + pad, y + high - pad + 1, text=clock(played_length(sound)), anchor="sw", fill=colors["MUTED"],
                                font=("Segoe UI", 7 if small else 8), tags=tag)
         top = (c.bbox(length) or (0, y + high - 20))[1]
-        name = c.create_text(x + pad, top, text=sound["name"], anchor="sw", fill=colors["FG"], width=wide - 2 * pad,
+        name = c.create_text(x + pad, top, text=sound["name"], anchor="sw", fill=colors["MUTED" if sound.get("off") else "FG"], width=wide - 2 * pad,
                              font=("Segoe UI Semibold", 8 if small else 10), tags=tag)
         box = c.bbox(name)
         if box and box[1] < y + (16 if mark else 4):          # too long: shorter
@@ -505,7 +507,7 @@ class SoundsWindow:
         mark = self._video_mark(sound)
         group_at, length_at = x + max(150, int(wide * .5)), x + max(260, int(wide * .7))
         name = (mark + " " if mark else "") + sound["name"]
-        c.create_text(x + 28, middle, text=self._short(name, group_at - x - 40, 1), anchor="w", fill=colors["FG"],
+        c.create_text(x + 28, middle, text=self._short(name, group_at - x - 40, 1), anchor="w", fill=colors["MUTED" if sound.get("off") else "FG"],
                       font=("Segoe UI", 9), tags=tag)
         if wide > 340:
             group = sound["group"] or "No group"
@@ -738,9 +740,32 @@ class SoundsWindow:
         menu.add_cascade(label="Also in", menu=also)
         menu._ticks = ticks
         menu.add_separator()
+        on = tk.BooleanVar(menu, not sound.get("off"))
+        menu.add_checkbutton(label="On (chat, rewards, Stream Deck, random)", variable=on, command=lambda: self._turn(sound, on.get()))
+        often = tk.Menu(menu, tearoff=False)
+        how = tk.StringVar(often, sound["often"])
+        for key, (name, _) in OFTEN.items():
+            often.add_radiobutton(label=name, value=key, variable=how, command=lambda k=key: self._often(sound, k))
+        menu.add_cascade(label="Picked at random", menu=often, state="normal" if not sound.get("off") else "disabled")
+        menu._more = (on, how)
+        menu.add_separator()
         menu.add_command(label="Remove…", command=lambda: self.remove(sound, self.win))
         menu._var = var                 # (kept, or its tick is gone)
         menu.tk_popup(event.x_root, event.y_root)
+
+    def _turn(self, sound, on):
+        """On or off: an off sound is only played from here, never at random, by chat, a reward or the Stream Deck."""
+        if on:
+            sound.pop("off", None)
+        else:
+            sound["off"] = True
+        self.plugin.save()
+        self.fill()
+
+    def _often(self, sound, often):
+        sound["often"] = often
+        self.plugin.save()
+        self.fill()
 
     def _to_group(self, sound, name):
         sound["group"] = name

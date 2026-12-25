@@ -111,9 +111,12 @@ class Player:
     def problem(self, what):
         """Why this (see play()) can't be played right now, or ""."""
         line, (kind, _, name) = self.plugin.line, what.partition(":")
-        if kind == "sound" and self.plugin.sounds.get(name) is None or kind != "sound" and \
-                all(sound["often"] == "never" for sound in self.plugin.sounds.within(name if kind == "group" else None)):
+        sound = self.plugin.sounds.get(name) if kind == "sound" else None
+        if kind == "sound" and sound is None or kind != "sound" and \
+                not any(self.plugin.sounds.pickable(one) for one in self.plugin.sounds.within(name if kind == "group" else None)):
             return "the sound is gone"
+        if sound is not None and sound.get("off"):
+            return "the sound is turned off"
         if line.silent:
             return "the sounds have no output"
         return "too many sounds are waiting" if len([i for i in line.waiting if not i.bits]) >= self.plugin.settings["most"] else ""
