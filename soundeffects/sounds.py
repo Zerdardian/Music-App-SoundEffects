@@ -259,7 +259,7 @@ class Sounds:
         """Give it another video (made by video.make, its files are in the folder already), or none (None)."""
         from . import video
         old = [file for file in video.files(sound) if file != sound["file"]]
-        for key in ("video", "video_audio", "video_still", "video_length", *video.CLEAR):
+        for key in ("video", "video_audio", "video_still", "video_still_at", "video_length", *video.CLEAR):
             sound.pop(key, None)            # (a see-through copy is of the old video: made again, see clearing.py)
         if made:
             sound.update(made)
@@ -269,6 +269,20 @@ class Sounds:
             if key.startswith(sound["id"] + ":"):
                 self._ready.pop(key)
         self._delete(*(file for file in old if file not in video.files(sound)))
+
+    def set_still(self, sound, made):
+        """Another picture of its video (made by video.make_still, its files are in the folder already). Its see-through one only if
+        it's of the see-through copy that it has now."""
+        old = [sound.get("video_still")]
+        sound.update(video_still=made["video_still"], video_still_at=made["video_still_at"])
+        if made.get("video_clear_still") and made.get("clear_of") and made["clear_of"] == sound.get("video_clear"):
+            old.append(sound.get("video_clear_still"))
+            sound["video_clear_still"] = made["video_clear_still"]
+        elif made.get("video_clear_still"):
+            old.append(made["video_clear_still"])
+        if not sound["video_still_at"]:
+            sound.pop("video_still_at")
+        self._delete(*old)
 
     def add(self, path, group=""):
         """Copy a file and make it a sound. Returns the sound, or None if it's there already. Raises SoundError."""

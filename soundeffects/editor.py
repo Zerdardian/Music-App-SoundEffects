@@ -9,7 +9,9 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from . import media, video
+from .cutter import clock
 from .greenscreen import GreenScreen
+from .stillpicker import StillPicker
 from .alert import ANY, BIGGEST, KINDS, SIGNS
 from .channel import command
 from .output import RATE
@@ -27,7 +29,8 @@ SIZE = (900, 740)               # of the window
 THUMB = 32                      # pixels of its picture
 TABS = ("Sound", "Alert and texts", "Viewers")
 VIEW = (320, 102)               # of the drawing of its alert
-FILM = (64, 36)                 # of the first picture of its video
+FILM = (64, 36)                 # of the picture of its video
+VIDEO_KEYS = ("video", "video_audio", "video_still", "video_still_at", "video_length")
 
 
 class SoundEditor:
@@ -257,8 +260,9 @@ class SoundEditor:
     def _video_part(self, page):
         sound, colors = self.sound, self.colors
         self._head(page, "VIDEO", top=6)
-        self._video = {key: sound[key] for key in ("video", "video_audio", "video_still", "video_length") if sound.get(key)} or None
+        self._video = {key: sound[key] for key in VIDEO_KEYS if sound.get(key)} or None
         self._made = []                 # files of videos that were chosen here, and not kept (yet)
+        self._clear_still = {}          # a see-through picture made here with another frame: {"video_clear_still", "clear_of"}
         row = ttk.Frame(page)
         row.pack(fill="x", pady=(0, 8))
         self.film = tk.Label(row, bg=colors["PANEL"], fg=colors["MUTED"], text="🎬", font=("Segoe UI", 12), width=6)
@@ -269,6 +273,13 @@ class SoundEditor:
         self.no_video.pack(side="right")
         self.choose_video = ttk.Button(row, text="Choose…", takefocus=0, command=self._choose_video)
         self.choose_video.pack(side="right", padx=6)
+        row = self._row(page, "Its picture")
+        self.first_frame = ttk.Button(row, text="The first", takefocus=0, command=lambda: self._use_still(0.0))
+        self.first_frame.pack(side="right")
+        self.other_frame = ttk.Button(row, text="Another frame…", takefocus=0, command=self._other_frame)
+        self.other_frame.pack(side="right", padx=6)
+        self.still_words = ttk.Label(row, style="Muted.TLabel")
+        self.still_words.pack(side="right", padx=8)
         self.shows = ttk.Combobox(self._row(page, "Shows"), state="readonly", width=32, values=list(video.SHOWS.values()))
         self.shows.current(list(video.SHOWS).index(sound.get("video_shows") if sound.get("video_shows") in video.SHOWS else "box"))
         self.shows.pack(side="right")
@@ -355,6 +366,15 @@ class SoundEditor:
             self.film_words.configure(text="None. Choose an MP4 (or another video): it plays in the alert in OBS.")
         self.film.configure(image=self._film or "", text="" if self._film else "🎬", width=0 if self._film else 6)
         self.no_video.state(["!disabled" if has else "disabled"])
+        at = video.still_at(self._video or {})
+        if not has:
+            self.still_words.configure(text="Only for a video")
+        elif self._still_busy:
+            self.still_words.configure(text="Taking that frame…")
+        else:
+            self.still_words.configure(text=f"At {clock(at)}" if at else "The first frame")
+        self.other_frame.state(["!disabled" if has and not self._still_busy else "disabled"])
+        self.first_frame.state(["!disabled" if has and at and not self._still_busy else "disabled"])
         for box in (self.shows, self.its_sound, *(box for box, _ in getattr(self, "moves", {}).values())):
             box.state(["readonly", "!disabled"] if has else ["disabled"])
         if hasattr(self, "_thumb"):          # (the picture row is made before this, its picture after)
@@ -475,7 +495,49 @@ class SoundEditor:
 
     def _use_video(self, made):
         self._video = made
+        self._clear_still = {}
         self._show_video()
+
+    # ------------------------------------------------------------ its picture: another frame of its video
+    _still_busy = False
+
+    def _other_frame(self):
+        if self._video is None:
+            return
+        StillPicker(self, {**self._now(), **self._video}, video.still_at(self._video), self._use_still)
+
+    def _use_still(self, at):
+        """Make its picture from that moment (kept when the sound is saved)."""
+        if self._video is None or self._still_busy or abs(at - video.still_at(self._video)) < 0.001:
+            return
+        self._still_busy = True
+        self._show_video()
+        now, folder = {**self._now(), **self._video}, self.plugin.api.data_dir
+
+        def careful():
+            try:
+                return video.make_still(now, folder, at), ""
+            except SoundError as exc:
+                return None, str(exc)
+
+        def made(result, error):
+            self._still_busy = False
+            made, why = result if error is None else (None, "something went wrong")
+            if made:
+                self._made += [made[key] for key in ("video_still", "video_clear_still") if made.get(key)]
+            if not self.win.winfo_exists():
+                self._forget_made()
+                return
+            if made and self._video is not None and self._video.get("video") == now["video"]:
+                self._video.update(video_still=made["video_still"], video_still_at=made["video_still_at"])
+                if not made["video_still_at"]:
+                    self._video.pop("video_still_at")
+                self._clear_still = {key: made[key] for key in ("video_clear_still", "clear_of") if made.get(key)}
+            self._show_video()
+            self._draw_alert()
+            if why:
+                messagebox.showinfo("Its picture", f"That frame can't be taken: {why}.", parent=self.win)
+        self.plugin.api.run_in_background(careful, made)
 
     def _forget_made(self, keep=()):
         for file in self._made:
@@ -491,7 +553,7 @@ class SoundEditor:
         sound = {**self.sound, **self._values(), "variation": self.looks[self.look.current()], "color": self._own_color,
                  "picture": self._picture, "texts": self.own_texts[ALERT].get(), "says": self.own_texts[CHAT].get()}
         if hasattr(self, "box_choice"):
-            for key in ("video", "video_audio", "video_still", "video_length"):
+            for key in VIDEO_KEYS:
                 sound.pop(key, None)
             sound.update(self._video or {}, video_shows=list(video.SHOWS)[self.shows.current()], video_sound=self._sound_choice(),
                          box=self.box_numbers[self.box_choice.current()], **self._own_moves())
@@ -704,9 +766,11 @@ class SoundEditor:
         if wrong:
             self.wrong.configure(text=wrong)
             return False
-        old = {key: sound.get(key) for key in ("video", "video_audio", "video_still", "video_length")}
+        old = {key: sound.get(key) for key in VIDEO_KEYS}
         if (self._video or {}).get("video") != old["video"]:
             self.plugin.sounds.set_video(sound, self._video)
+        elif self._video and self._video.get("video_still") != old["video_still"]:
+            self.plugin.sounds.set_still(sound, {**self._video, "video_still_at": video.still_at(self._video), **self._clear_still})
         self._forget_made(keep=video.files(sound))
         sound.update(self._values(), command=word, color=self._own_color, variation=self.looks[self.look.current()],
                      texts=self.own_texts[ALERT].get(), says=self.own_texts[CHAT].get(),

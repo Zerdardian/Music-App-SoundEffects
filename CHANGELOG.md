@@ -2,6 +2,13 @@
 
 What's new in the Sound effects plugin for Music Player, newest first.
 
+**1.5.0** (2026-12-25)
+- Another frame as a video's picture: in the window of a sound with a video, Its picture › Another frame… shows the video as it
+  is and with its green screen, a row of pictures from it, a slider, and ◀ ▶ (or the arrow keys) for one frame at a time. Its
+  pad, its Stream Deck key and its alert then show that frame; “The first” goes back to the first one. Kept when you press Save.
+- With a green screen, the see-through picture is from the same moment, also when the see-through copy is made again. A new
+  video starts at its first frame.
+
 **1.4.0** (2026-12-24)
 - Green screens: in the window of a sound with a video, Green screen › Set up… takes a colour out of the video: green, blue, or
   one you pick by clicking on the video (click more spots to take a little more). Choose how much is taken out and how soft the

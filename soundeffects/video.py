@@ -3,7 +3,7 @@ a small MP4 without sound that OBS can play (at most 720p), with its sound as a 
 file isn't changed. Making it takes a while: not on the app's thread.
 
 A sound can then have: video (the MP4, a file in the data folder), video_audio (its sound, a file there too, or ""), video_still (its
-first picture, a PNG), video_length (seconds), video_shows (see SHOWS), video_sound (see SOUNDS) and box ("": as the rules say, see
+picture, a PNG: its first frame, or the one at video_still_at seconds that the user chose, see make_still), video_length (seconds), video_shows (see SHOWS), video_sound (see SOUNDS) and box ("": as the rules say, see
 BOXES), the source in OBS that shows its alert.
 
 A green screen: "key" {"color" (see COLORS, or "#rrggbb" picked from the video), "amount" and "soft" (0-100), "spill" (take the green
@@ -216,8 +216,8 @@ def make_clear(sound, folder):
                           "-auto-alt-ref", "0", "-b:v", "0", "-crf", "32", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", out, timeout=900)
         if done.returncode or not SIZE_OF(out):
             raise SoundError("the see-through video can't be made")
-        done = media._run("-y", "-c:v", "libvpx-vp9", "-i", out, "-frames:v", "1", "-vf", f"scale={STILL[0]}:{STILL[1]}:force_original_aspect_ratio=decrease",
-                          still)
+        done = media._run("-y", "-c:v", "libvpx-vp9", "-ss", f"{still_at(sound):.3f}", "-i", out, "-frames:v", "1", "-vf",
+                          f"scale={STILL[0]}:{STILL[1]}:force_original_aspect_ratio=decrease", still)
         if done.returncode or not SIZE_OF(still):
             raise SoundError("its picture can't be made")
     except (SoundError, OSError) as exc:
@@ -228,6 +228,67 @@ def make_clear(sound, folder):
                 pass
         raise exc if isinstance(exc, SoundError) else SoundError(exc.strerror or "it can't be written") from None
     return names
+
+
+def still_at(sound):
+    """The moment of its video that its picture is from (seconds)."""
+    try:
+        return max(0.0, float(sound.get("video_still_at") or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def frame(folder, sound, at, size, clear=False):
+    """(In the background.) Its video at that moment as a PIL picture that fits in size, or None. clear: of its see-through copy
+    (with see-through parts), if that's made."""
+    from PIL import Image
+    import io
+    if not clear:
+        return media.picture(os.path.join(folder, sound["video"]), at, size)
+    if not clear_ready(sound):
+        return None
+    done = media._run("-c:v", "libvpx-vp9", "-ss", f"{max(0, at):.3f}", "-i", os.path.join(folder, sound["video_clear"]), "-frames:v", "1",
+                      "-vf", f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=decrease", "-f", "image2pipe", "-c:v", "png", "-")
+    try:
+        with Image.open(io.BytesIO(done.stdout)) as image:
+            return image.convert("RGBA")
+    except Exception:
+        return None
+
+
+def fps(folder, sound):
+    """(In the background.) Frames a second of its video (30 if it can't be read)."""
+    text = media._run("-i", os.path.join(folder, sound["video"])).stderr.decode("utf-8", "replace")
+    found = re.search(r"Stream #.*Video:.*?(\d+(?:\.\d+)?) fps", text)
+    return float(found[1]) if found and float(found[1]) > 0 else 30.0
+
+
+def make_still(sound, folder, at):
+    """(In the background.) Its picture from that moment of its video, and of its see-through copy if that's made. Returns
+    {"video_still", "video_still_at", and "video_clear_still" and "clear_of" (that copy) if made}, new files in the folder. Raises SoundError."""
+    at = max(0.0, min(float(at), float(sound.get("video_length") or 0)))
+    picture = frame(folder, sound, at, STILL)
+    if picture is None and at:
+        at = max(0.0, at - 0.1)             # (the very end has no picture)
+        picture = frame(folder, sound, at, STILL)
+    if picture is None:
+        raise SoundError("there's no picture at that moment")
+    sid = uuid.uuid4().hex[:12]
+    made = {"video_still": f"video-{sid}.png", "video_still_at": round(at, 3)}
+    try:
+        picture.save(os.path.join(folder, made["video_still"]))
+        clear = frame(folder, sound, at, STILL, clear=True)
+        if clear is not None:
+            made.update(video_clear_still=f"video-{sid}-clear.png", clear_of=sound["video_clear"])
+            clear.save(os.path.join(folder, made["video_clear_still"]))
+    except OSError as exc:
+        for key in ("video_still", "video_clear_still"):
+            try:
+                os.remove(os.path.join(folder, made.get(key, "")))
+            except OSError:
+                pass
+        raise SoundError(exc.strerror or "it can't be written") from None
+    return made
 
 
 def still_of(sound):
