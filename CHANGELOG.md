@@ -5,6 +5,9 @@ What's new in the Sound effects plugin for Music Player, newest first.
 **1.7.0** (2026-12-26)
 - A sound's picture (the one its alert shows; of a video its first picture) can be shown by other plugins: Stream helper 1.16.0
   shows it on the button of its reward in the tab Quick of its dock in OBS, in color while the reward is on and grey while it's off.
+- The Sound effects dock in OBS (OBS overlay 1.13.0, link /dock/sounds): your sounds as big pads in the colour of their group,
+  with the sound's picture when it has one, and chips for each group; click one to play it. What plays and how far, ■ Stop, and
+  “Chat sounds: on/off” (the viewers' rewards, Power-ups and commands, as the Stream Deck key). Sounds that are turned off aren't in it.
 
 **1.6.0** (2026-12-25)
 - What's said in chat is for each way on its own: a chat command, channel points and Bits each have their own texts (for a sound

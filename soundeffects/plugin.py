@@ -179,13 +179,21 @@ class SoundEffects:
 
     # ------------------------------------------------------------ the Stream Deck
     def remote_read(self, params):
-        return self.deck.read(params)
+        return self.sound_dock.read(params) if params.get("dock") == "sounds" else self.deck.read(params)
 
     def remote_state(self):
         return self.deck.state()
 
     def remote_act(self, params):
-        return self.deck.act(params)
+        return self.sound_dock.act(params) if params.get("dock") == "sounds" else self.deck.act(params)
+
+    @property
+    def sound_dock(self):
+        """The Sound effects dock in OBS (see sounddock.py): made when it first asks."""
+        if getattr(self, "_sound_dock", None) is None:
+            from .sounddock import SoundDock
+            self._sound_dock = SoundDock(self)
+        return self._sound_dock
 
     # ------------------------------------------------------------ windows
     def cut_song(self, paths):
